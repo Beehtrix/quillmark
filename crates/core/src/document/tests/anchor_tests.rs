@@ -410,15 +410,29 @@ fn a_revise_names_a_cell_anchor_it_drops() {
 /// collision a cell takes part in loads keeping the text's holder.
 #[test]
 fn a_collision_a_cell_takes_part_in_keeps_the_first_holder() {
-    let mut doc = parse("~~~\n$quill: q\n~~~\n\nBody.\n");
-    doc.main_mut().overwrite_body(table_body("t1"));
+    let doc = parse("~~~\n$quill: q\n~~~\n\nBody.\n");
     let mut row = serde_json::to_value(&doc).unwrap();
     row["schema"] = crate::document::STORAGE_V0_129_0.into();
-    let mut body = quillmark_content::lines::serial::to_canonical_value(
-        &quillmark_content::migrate::to_lines(doc.main().body()),
-    );
-    body["marks"] = json!([{ "start": 0, "end": 4, "type": "anchor", "id": "t1" }]);
-    row["main"]["body"] = body;
+    row["main"]["body"] = json!({
+        "islands": [{
+            "id": "isl-0",
+            "props": {
+                "aligns": ["none", "none"],
+                "header": [{"marks": [], "text": "a"}, {"marks": [], "text": "b"}],
+                "rows": [[
+                    {
+                        "marks": [{"attrs": {"id": "t1"}, "end": 8, "start": 4, "type": "anchor"}],
+                        "text": "one cell",
+                    },
+                    {"marks": [], "text": "2"},
+                ]],
+            },
+            "type": "table",
+        }],
+        "lines": [{"containers": [], "kind": "para"}, {"containers": [], "kind": "para"}],
+        "marks": [{ "start": 0, "end": 4, "type": "anchor", "id": "t1" }],
+        "text": "Lead line.\n\u{FFFC}",
+    });
     let loaded: Document = serde_json::from_value(row).expect("the row loads");
     assert_eq!(ids(&loaded.anchor_contexts()), ["t1"]);
     assert_eq!(loaded.anchor_context("t1").unwrap().quote, "Lead");

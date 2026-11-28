@@ -20,6 +20,8 @@ let usaf_memo = quillmark_fixtures::quills_path("usaf_memo");
   - `card_yaml_demo.md` - a card-yaml document
   - `extended_metadata_demo.md` - composable cards under one main card
 
+- **The v1 corpus**, `resources/v1/content.json`: content values in the line form, each as the last build that wrote that form stored it, beside the markdown it was imported from. No build writes the line form, so the file is fixed: `crates/content/tests/line_form.rs` holds the v1 decode to it.
+
 - **The parity corpus**, `resources/parity/parity.json`: one entry per row of the matrix in [`resources/parity/README.md`](resources/parity/README.md), holding the row's markdown, its canonical stored content, substrings its Typst lowering contains and the signals it raises.
   `crates/quillmark/tests/parity.rs` asserts every entry and holds the matrix to the corpus, and each binding holds its crossing to it: the WASM binding's `parity.test.js` and the Python binding's `tests/test_parity.py`.
 

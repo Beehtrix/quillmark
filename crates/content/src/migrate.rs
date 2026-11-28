@@ -1,18 +1,16 @@
-//! Between the content model and the line form. [`from_lines`] is the v1
+//! From the line form to the content model. [`from_lines`] is the v1
 //! migration, the last step of every v1 decode: a line run joined by
 //! hard breaks becomes one block, container runs become containers by id, and
 //! anchor marks become anchors, every id minted deterministically; an anchor
 //! id held twice keeps its first holder, and a block-only island sharing its
-//! line takes a block of its own. [`to_lines`] lowers the model back to the
-//! line form, computing the ordinals and run parity it spells; tests build
-//! v1 values with it.
+//! line takes a block of its own. Nothing lowers the model to the line form.
 
 use crate::ids::{Minter, prefix};
 use crate::lines::model::{self as line, Container as LineContainer, Line, LineKind};
 use crate::model::{
     Anchor, Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, Island, Mark,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// A line-form value as content, ids minted in reading order.
 pub fn from_lines(rt: &line::Content) -> Content {
@@ -185,96 +183,4 @@ fn object(v: serde_json::Value) -> serde_json::Value {
         serde_json::Value::Object(_) => v,
         _ => serde_json::Value::Object(Default::default()),
     }
-}
-
-/// The content as the line form spells it: each hard break a `\n` opening a
-/// continuation line, each list and item one list-item container with its
-/// ordinal, adjacent runs told apart by `instance`, anchors as anchor marks.
-pub fn to_lines(c: &Content) -> line::Lines {
-    let text: String = c
-        .text
-        .chars()
-        .map(|ch| if ch == HARD_BREAK { '\n' } else { ch })
-        .collect();
-    let kinds: HashMap<&str, (usize, &ContainerKind)> = c
-        .containers
-        .iter()
-        .enumerate()
-        .map(|(n, k)| (k.id.as_str(), (n, &k.kind)))
-        .collect();
-    let mut ordinals: HashMap<&str, HashMap<&str, u64>> = HashMap::new();
-    let mut lines = Vec::with_capacity(c.blocks.len());
-    for (b, seg) in c.blocks.iter().zip(c.text.split('\n')) {
-        let mut path = Vec::new();
-        let mut ids = b.path.iter().map(String::as_str).peekable();
-        while let Some(id) = ids.next() {
-            let Some(&(n, kind)) = kinds.get(id) else {
-                continue;
-            };
-            match kind {
-                ContainerKind::List { ordered, start } => {
-                    let Some(item) = ids.next() else { break };
-                    let checked = match kinds.get(item) {
-                        Some((_, ContainerKind::Item { checked })) => *checked,
-                        _ => None,
-                    };
-                    let items = ordinals.entry(id).or_default();
-                    let next = items.len() as u64;
-                    let ordinal = *items.entry(item).or_insert(next);
-                    path.push(LineContainer::ListItem {
-                        ordered: *ordered,
-                        start: *start,
-                        ordinal,
-                        checked,
-                        instance: n as u64,
-                    });
-                }
-                ContainerKind::Quote => path.push(LineContainer::Quote { instance: n as u64 }),
-                ContainerKind::Item { .. } => {}
-            }
-        }
-        let kind = match &b.kind {
-            BlockKind::Para => LineKind::Para,
-            BlockKind::Heading { level } => LineKind::Heading { level: *level },
-            BlockKind::Code { lang } => LineKind::Code { lang: lang.clone() },
-            BlockKind::Rule => LineKind::Rule,
-            BlockKind::Ext { .. } => LineKind::Para,
-        };
-        lines.push(Line::new(kind.clone()).with_containers(path.clone()));
-        for _ in seg.chars().filter(|&ch| ch == HARD_BREAK) {
-            lines.push(
-                Line::new(kind.clone())
-                    .with_containers(path.clone())
-                    .with_continues(true),
-            );
-        }
-    }
-    let mut marks: Vec<line::Mark> = c
-        .marks
-        .iter()
-        .filter_map(|m| {
-            Some(line::Mark::new(
-                m.start,
-                m.end,
-                line::MarkKind::from_model(&m.kind)?,
-            ))
-        })
-        .collect();
-    marks.extend(
-        c.anchors
-            .iter()
-            .map(|a| line::Mark::new(a.start, a.end, line::MarkKind::Anchor { id: a.id.clone() })),
-    );
-    let islands = c
-        .islands
-        .iter()
-        .map(|i| {
-            line::Island::new(i.id.clone(), i.island_type.clone())
-                .with_props(crate::table::to_line_props(i))
-        })
-        .collect();
-    line::Content::new(text, lines)
-        .with_marks(marks)
-        .with_islands(islands)
-        .into_lines()
 }

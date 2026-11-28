@@ -8,21 +8,23 @@
 //!
 //! 1. **Idempotence.** `normalize` is the fixed point the canonical
 //!    serialization commits to, so a second pass must change nothing.
-//! 2. **One canonical form per document.** `from_markdown(to_markdown(rt)) == rt`
-//!    for normalized `rt`, which is `export`'s contract. A break here means two
-//!    normalized contents project to one markdown, so the model holds a
-//!    distinction it cannot write down.
+//! 2. **A markdown fixed point.** A normalized `rt` migrates to the content
+//!    its own markdown imports to, which is `export`'s contract. A break here
+//!    means the migration yields a distinction markdown cannot write down.
 
 use quillmark_content::lines::model::{Container, Content, Line, LineKind, Lines};
 use quillmark_content::markdown;
-use quillmark_content::migrate::{from_lines, to_lines};
+use quillmark_content::migrate::from_lines;
+
+/// Whether `rt`, migrated, is the content its own markdown imports to.
+fn is_fixed_point(rt: &Lines) -> bool {
+    let lifted = from_lines(rt);
+    let md = markdown::to_markdown(&lifted);
+    markdown::from_markdown(&md).expect("re-imports").content == lifted
+}
 
 fn to_markdown(rt: &Lines) -> String {
     markdown::to_markdown(&from_lines(rt))
-}
-
-fn from_markdown(md: &str) -> Lines {
-    to_lines(&markdown::from_markdown(md).expect("re-imports").content)
 }
 
 /// Containers a hand-built path can hold: lists, quotes and elements.
@@ -93,7 +95,7 @@ fn every_normalized_pair_is_idempotent_and_a_markdown_fixed_point() {
             let again = rt.clone().into_content().into_lines();
             assert_eq!(again, rt, "normalize not idempotent for {a:?} then {b:?}");
             let md = to_markdown(&rt);
-            if from_markdown(&md) != rt {
+            if !is_fixed_point(&rt) {
                 broken.push(format!("{a:?} then {b:?} -> {md:?}"));
             }
         }
@@ -118,7 +120,7 @@ fn triples_over_the_container_alphabet_are_fixed_points() {
                 let rt = build(&[a, b, c]);
                 let again = rt.clone().into_content().into_lines();
                 assert_eq!(again, rt, "not idempotent: {a:?} {b:?} {c:?}");
-                if from_markdown(&to_markdown(&rt)) != rt {
+                if !is_fixed_point(&rt) {
                     broken += 1;
                 }
             }
@@ -156,7 +158,7 @@ fn a_start_only_difference_separates_the_runs_and_still_costs_a_discriminator() 
 
     let rt = build(&[&vec![one], &vec![three]]);
     assert_eq!(rt.lines[1].containers[0].instance(), 1);
-    assert_eq!(from_markdown(&to_markdown(&rt)), rt);
+    assert!(is_fixed_point(&rt));
 }
 
 /// The projection rule is coarser than the identity rule, never finer: two runs

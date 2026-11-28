@@ -1087,9 +1087,6 @@ mod tests {
     #[test]
     fn a_reserved_name_lowers_to_what_this_build_reads() {
         let c = Content::from_value(&extended()).unwrap();
-        let lines = crate::migrate::to_lines(&c);
-        assert_eq!(lines.lines[0].kind, crate::lines::model::LineKind::Para);
-        assert!(lines.marks.iter().all(|m| m.kind.tag() != "x-glow"));
         let md = crate::markdown::to_markdown_checked(&c);
         assert_eq!(md.markdown, "No**te**\n\n glows");
         assert!(!md.losses.is_empty());

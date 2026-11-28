@@ -1,19 +1,38 @@
 //! The line form's own properties: its mint's fixed point, its canonical
-//! serialization, its decoder refusing rather than panicking, and the
-//! migration between it and the content model.
+//! serialization, its decoder refusing rather than panicking, and its
+//! migration to the content model, over the stored values of
+//! `resources/v1/content.json`.
 
 mod generate;
 
-use generate::{alignment, cell_content, decode_json, document, fixture_body};
+use generate::{alignment, cell_content, decode_json};
 use proptest::prelude::*;
 use quillmark_content::lines::model::{Content, Island, Line, LineKind, Lines, Mark, MarkKind};
+use quillmark_content::lines::serial::from_canonical_value;
 use quillmark_content::markdown;
-use quillmark_content::migrate::{from_lines, to_lines};
+use quillmark_content::migrate::from_lines;
 use quillmark_content::model::{Content as V2, IslandType};
 use serde_json::{Value, json};
 
-fn from_markdown(md: &str) -> Lines {
-    to_lines(&markdown::from_markdown(md).unwrap().content)
+/// The v1 values a build that still wrote the line form stored: each entry
+/// of `resources/v1/content.json` holds a markdown source and the canonical
+/// line-form value its import lowered to.
+fn corpus() -> Vec<(String, String, Value)> {
+    let path = quillmark_fixtures::resource_path("v1/content.json");
+    let entries: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("the corpus reads"))
+            .expect("the corpus is JSON");
+    assert!(!entries.is_empty());
+    entries
+        .into_iter()
+        .map(|e| {
+            (
+                e["name"].as_str().expect("a name").to_string(),
+                e["markdown"].as_str().expect("a source").to_string(),
+                e["v1"].clone(),
+            )
+        })
+        .collect()
 }
 
 /// The mint's fixed point: normalizing again changes nothing.
@@ -30,46 +49,59 @@ fn renormalized(rt: &Lines) -> Content {
     again
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
-
-    /// Property 2a: the *byte* fixed point and the *value* fixed point. Bytes
-    /// can hold while a value that encodes to some other value's bytes loses
-    /// the second.
-    #[test]
-    fn canonical_json_fixed_point(md in document()) {
-        let rt = from_markdown(&md);
-        let json = rt.to_canonical_json();
-        let back = Content::from_canonical_json(&json).unwrap();
-        prop_assert_eq!(back.to_canonical_json(), json);
-        prop_assert_eq!(back, rt);
+/// The *byte* fixed point and the *value* fixed point of the canonical
+/// serialization. Bytes can hold while a value that encodes to some other
+/// value's bytes loses the second.
+#[test]
+fn a_stored_value_reencodes_to_its_bytes() {
+    for (name, _, v1) in corpus() {
+        let json = v1.to_string();
+        let rt = Content::from_canonical_json(&json).expect(&name);
+        assert_eq!(rt.to_canonical_json(), json, "{name}");
+        assert_eq!(&renormalized(&rt), &*rt, "{name}");
     }
+}
 
-    /// Property 2b: canonical bytes are insensitive to mark *discovery* order.
-    /// Islands are ordered by slot position, so only mark order is free.
-    #[test]
-    fn canonical_json_order_insensitive(md in document()) {
-        let rt = from_markdown(&md);
+/// Canonical bytes are insensitive to mark *discovery* order. Islands are
+/// ordered by slot position, so only mark order is free.
+#[test]
+fn canonical_json_is_insensitive_to_mark_order() {
+    for (name, _, v1) in corpus() {
+        let rt = from_canonical_value(&v1).expect(&name);
         let mut shuffled = rt.clone().into_content();
         shuffled.marks.reverse();
-        prop_assert_eq!(
+        assert_eq!(
             rt.to_canonical_json(),
-            shuffled.into_lines().to_canonical_json()
+            shuffled.into_lines().to_canonical_json(),
+            "{name}"
         );
     }
 }
 
-/// The canonical `{text, marks}` cells for a row of markdown contents, obtained
-/// by importing a header-only table, so each cell is representable and its
-/// marks are canonical by construction. `contents` must be non-empty.
-fn import_row(contents: &[String]) -> Vec<Value> {
-    let cols = contents.len();
-    let header = contents.join(" | ");
-    let delim = vec!["---"; cols].join(" | ");
-    let body = vec!["x"; cols].join(" | ");
-    let md = format!("| {header} |\n| {delim} |\n| {body} |");
-    let rt = from_markdown(&md);
-    rt.islands[0].props["header"].as_array().unwrap().clone()
+/// A stored v1 value reads as the content its source imports to, by either
+/// door, the same on every read.
+#[test]
+fn a_stored_value_migrates_to_what_its_source_imports_to() {
+    for (name, md, v1) in corpus() {
+        let rt = from_canonical_value(&v1).expect(&name);
+        let v2 = from_lines(&rt);
+        assert_eq!(v2.validate(), Ok(()), "{name}");
+        assert_eq!(from_lines(&rt), v2, "{name}");
+        assert_eq!(V2::from_json(&v1.to_string()).expect(&name), v2, "{name}");
+        assert_eq!(
+            markdown::from_markdown(&md).expect(&name).content,
+            v2,
+            "{name}"
+        );
+    }
+}
+
+/// One canonical `{text, marks}` cell per content: its text literal, no marks.
+fn literal_row(contents: &[String]) -> Vec<Value> {
+    contents
+        .iter()
+        .map(|text| json!({"marks": [], "text": text}))
+        .collect()
 }
 
 /// A single-table content with the given (possibly ill-shaped) props. `id` is the
@@ -92,10 +124,10 @@ proptest! {
         rows in prop::collection::vec(prop::collection::vec(cell_content(), 0..4), 0..4),
         aligns in prop::collection::vec(alignment(), 0..5),
     ) {
-        let header_cells = if header.is_empty() { vec![] } else { import_row(&header) };
+        let header_cells = if header.is_empty() { vec![] } else { literal_row(&header) };
         let row_cells: Vec<Vec<Value>> = rows
             .iter()
-            .map(|r| if r.is_empty() { vec![] } else { import_row(r) })
+            .map(|r| if r.is_empty() { vec![] } else { literal_row(r) })
             .collect();
 
         // The widest column count drives normalization. A fully empty table has
@@ -145,35 +177,17 @@ proptest! {
     }
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
-
-    #[test]
-    fn migration_lowers_back_to_its_source(md in document()) {
-        let rt = from_markdown(&md);
-        let v2 = from_lines(&rt);
-        prop_assert_eq!(v2.validate(), Ok(()), "invariants for {:?}", md);
-        prop_assert_eq!(&from_lines(&rt), &v2);
-        prop_assert_eq!(&to_lines(&v2), &rt, "lowering differs for {:?}", md);
-        prop_assert_eq!(from_lines(&to_lines(&v2)), v2);
-    }
-
-    #[test]
-    fn a_v1_value_decodes_as_its_migration(md in document()) {
-        let rt = from_markdown(&md);
-        let v1 = rt.to_canonical_json();
-            prop_assert_eq!(V2::from_json(&v1).unwrap(), from_lines(&rt));
-    }
-}
-
 /// Line-form shapes the model refuses migrate to the nearest it holds: a
 /// table sharing its line takes a block of its own, and an anchor id held
 /// twice keeps its first holder.
 #[test]
 fn a_shape_the_model_refuses_migrates_valid() {
-    let mut rt = from_markdown("before\n\n| a |\n|---|\n| b |\n\nafter").into_content();
+    let mut rt = table_content(
+        vec!["none"],
+        vec![json!({"marks": [], "text": "a"})],
+        vec![],
+    );
     rt.text = "before\u{FFFC}after".into();
-    rt.lines.truncate(1);
     rt.marks
         .push(Mark::new(0, 6, MarkKind::Anchor { id: "c1".into() }));
     rt.marks
@@ -183,18 +197,4 @@ fn a_shape_the_model_refuses_migrates_valid() {
     assert_eq!(v2.text, "before\n\u{FFFC}\nafter");
     assert_eq!(v2.anchors.len(), 1);
     assert_eq!((v2.anchors[0].start, v2.anchors[0].end), (0, 6));
-}
-
-#[test]
-fn fixture_bodies_migrate_and_lower_back() {
-    for name in [
-        "sample.md",
-        "card_yaml_demo.md",
-        "extended_metadata_demo.md",
-    ] {
-        let rt = from_markdown(&fixture_body(name));
-        let v2 = from_lines(&rt);
-        assert_eq!(v2.validate(), Ok(()), "{name}");
-        assert_eq!(to_lines(&v2), rt, "{name}");
-    }
 }
