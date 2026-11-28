@@ -840,7 +840,8 @@ fn emit_math(isl: &Island, out: &mut String) {
 /// Whether an equation's `tex`, as it rests, reads back as itself between its
 /// delimiters: `$tex$`, or `$$tex$$` where `display`, parsed alone. An empty
 /// inline `tex`, an unescaped `$` and braces that do not balance are what it
-/// refuses. The authored lanes refuse the rest.
+/// refuses. The markdown import keeps an equation it refuses as its source
+/// text; the export writes a stored `tex` as it rests either way.
 pub fn tex_is_writable(tex: &str, display: bool) -> bool {
     let delim = if display { "$$" } else { "$" };
     let md = format!("{delim}{tex}{delim}");
@@ -963,8 +964,7 @@ pub(crate) fn emit_url(url: &str, out: &mut String) {
 
 /// Whether a link or image `url` survives the markdown export unchanged.
 /// CommonMark admits no line ending in a destination, bare or angle-wrapped,
-/// so an authored lane that stores a url refuses one and the export
-/// percent-encodes the one a stored or hand-built content still holds.
+/// so the export percent-encodes any line ending a url holds.
 pub fn url_is_writable(url: &str) -> bool {
     !url.contains(['\n', '\r'])
 }

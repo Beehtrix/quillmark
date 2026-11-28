@@ -65,13 +65,39 @@ fn sanitize_message(raw: &str) -> String {
         " rejected by the configured policy",
     ];
 
+    // A whole message that names a Rust type, reworded where it ends a line so
+    // content quoted in the snippet is left as written.
+    const REWORDS: &[(&str, &str)] = &[
+        (
+            "cannot deserialize null into string; use Option<String>",
+            "a null key names no field",
+        ),
+        (
+            "recursive references require weak recursion types",
+            "an alias refers to the value that holds it",
+        ),
+        ("invalid u64", "invalid integer"),
+        ("invalid i64", "invalid integer"),
+    ];
+
     // The parser's snippet repeats its message under the caret.
     let mut out = raw.to_string();
     for p in STRIPS {
         out = out.replace(p, "");
     }
     out = out.replace(" ; .", ".").replace(" , .", ".");
-    out.trim_end_matches([',', ';', ' ']).to_string()
+    let out = out.trim_end_matches([',', ';', ' ']);
+    out.split('\n')
+        .map(|line| {
+            REWORDS
+                .iter()
+                .find_map(|(leak, plain)| {
+                    line.strip_suffix(leak).map(|head| format!("{head}{plain}"))
+                })
+                .unwrap_or_else(|| line.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Derive an actionable hint for `message`, given the YAML `content`. Only the
@@ -165,6 +191,34 @@ fn derive_hint(message: &str, content: &str, line_offset: usize) -> Option<Strin
             "Only `true` and `false`, lowercase, capitalized or uppercase, are booleans, so a `!!bool` \
              tag takes no other word. Drop the tag to keep the word as text, or write \
              `true` or `false`."
+                .to_string(),
+        );
+    }
+
+    if m.ends_with("a null key names no field") {
+        return Some(
+            "A key written as `~`, `null` or nothing at all reads as YAML null, which names no \
+             field. Write the field's name before the `:`, or quote the key to keep it as \
+             text: `\"~\": value`."
+                .to_string(),
+        );
+    }
+
+    if m.ends_with("an alias refers to the value that holds it") {
+        return Some(
+            "An alias inside the value its own anchor names would repeat that value without \
+             end. Write the inner value out, or alias only a value whose anchor closes before \
+             the alias."
+                .to_string(),
+        );
+    }
+
+    // A `!!int` tag on text that is no integer a number holds.
+    if m.ends_with("invalid integer") {
+        return Some(
+            "A `!!int` tag takes a whole number from -9223372036854775808 to \
+             18446744073709551615. Drop the tag and quote the value to keep it as text, \
+             e.g. `field: \"99999999999999999999\"`, or write a whole number in that range."
                 .to_string(),
         );
     }
@@ -524,6 +578,36 @@ mod tests {
             enriched.message
         );
         assert!(enriched.hint.expect("a hint").contains("`!!bool`"));
+    }
+
+    #[test]
+    fn a_rust_typed_refusal_reads_in_yaml_terms_and_hints_its_fix() {
+        for (yaml, leak, hint_names) in [
+            ("a:\n  ~: x\n", "Option<String>", "`\"~\": value`"),
+            ("~: 1\n", "Option<String>", "`\"~\": value`"),
+            ("a: &x [*x]\n", "recursion types", "alias"),
+            ("a: !!int x\n", "u64", "`!!int`"),
+            ("a: !!int 99999999999999999999\n", "u64", "`!!int`"),
+            ("a: !!int -x\n", "i64", "`!!int`"),
+        ] {
+            let source = format!("~~~\n$quill: q\n{yaml}~~~\n\nBody.\n");
+            let err = crate::document::Document::parse(&source).expect_err("refused");
+            let diag = err.to_diagnostic();
+            assert!(!diag.message.contains(leak), "{yaml:?}: {}", diag.message);
+            let hint = diag.hint.expect("a hint");
+            assert!(hint.contains(hint_names), "{yaml:?}: {hint}");
+        }
+    }
+
+    #[test]
+    fn a_reword_leaves_content_quoted_in_the_snippet_as_written() {
+        let raw =
+            "error: line 1 column 4: invalid u64\n1 | a: invalid u64 here\n  |    ^ invalid u64";
+        let out = sanitize_message(raw);
+        assert_eq!(
+            out,
+            "error: line 1 column 4: invalid integer\n1 | a: invalid u64 here\n  |    ^ invalid integer"
+        );
     }
 
     #[test]
