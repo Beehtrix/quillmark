@@ -1347,6 +1347,17 @@ impl Document {
         card_to_js(self.card_or_throw(index)?)
     }
 
+    /// The `$id` of the composable card at `index`, without serializing the
+    /// card. An out-of-range `index` throws `edit::index_out_of_range`.
+    #[wasm_bindgen(js_name = cardId)]
+    pub fn card_id(&self, index: usize) -> Result<String, JsValue> {
+        Ok(self
+            .card_or_throw(index)?
+            .id()
+            .expect("a placed composable card holds an $id")
+            .to_string())
+    }
+
     /// The main card's `$seed[kind]` overlay object, or `undefined`. Feeds
     /// `quill.seedCard(kind, overlay)` without serializing the whole main card,
     /// and keeps `seedCard` pure: the quill never reads the document.
