@@ -1316,15 +1316,13 @@ title: Hi
             )
         };
 
-        let content = quillmark_content::migrate::to_lines(
-            &quillmark_content::markdown::from_markdown("see ![a](u.png)\n\n| h |\n|---|\n| c |")
-                .expect("content")
-                .content,
+        let canonical = concat!(
+            r#"{"islands":[{"id":"isl-0","props":{"alt":"a","url":"u.png"},"type":"image"},"#,
+            r#"{"id":"isl-1","props":{"aligns":["none"],"header":[{"marks":[],"text":"h"}],"#,
+            r#""rows":[[{"marks":[],"text":"c"}]]},"type":"table"}],"#,
+            r#""lines":[{"containers":[],"kind":"para"},{"containers":[],"kind":"para"}],"#,
+            r#""marks":[],"text":"see \ufffc\n\ufffc"}"#
         );
-        let canonical = serde_json::to_string(
-            &quillmark_content::lines::serial::to_canonical_value(&content),
-        )
-        .expect("canonical content serializes");
         let retired = canonical
             .replace(r#""id":"isl-0","#, r#""id":"isl-0","loss":"lossless","#)
             .replace(r#""id":"isl-1","#, r#""id":"isl-1","loss":"degraded","#)
@@ -1410,7 +1408,16 @@ title: Hi
             cards: vec![kindless, parsed.cards()[0].clone()],
         };
 
-        let mut json = v1_row(&stored, STORAGE_V0_134_0);
+        let image = |alt: &str, url: &str| serde_json::json!([{"id": "isl-0", "props": {"alt": alt, "url": url}, "type": "image"}]);
+        let mut json = v1_row(
+            &stored,
+            STORAGE_V0_134_0,
+            &[
+                v1_para("Intro. \u{FFFC}", image("a", "a.png")),
+                v1_para("Conclusion. \u{FFFC}", image("c", "c.png")),
+                v1_para("Note.", serde_json::json!([])),
+            ],
+        );
         let anchor = serde_json::json!([{"type": "anchor", "id": "c1", "start": 0, "end": 5}]);
         json["main"]["body"]["marks"] = anchor.clone();
         json["cards"][1]["body"]["marks"] = anchor;
@@ -1590,19 +1597,37 @@ title: Hi
 
     /// The exact embedded bytes of the first top-level `"body":` object,
     /// balanced-brace and string-aware.
-    /// `doc` as a row of the line-form tag `schema`.
-    fn v1_row(doc: &Document, schema: &str) -> serde_json::Value {
+    /// `doc` as a row of the line-form tag `schema`, its main body and each
+    /// card's spelled as `bodies` holds them.
+    fn v1_row(doc: &Document, schema: &str, bodies: &[serde_json::Value]) -> serde_json::Value {
         let mut row = serde_json::to_value(doc).unwrap();
         row["schema"] = schema.into();
-        row["main"]["body"] = quillmark_content::lines::serial::to_canonical_value(
-            &quillmark_content::migrate::to_lines(doc.main().body()),
-        );
-        for (n, card) in doc.cards().iter().enumerate() {
-            row["cards"][n]["body"] = quillmark_content::lines::serial::to_canonical_value(
-                &quillmark_content::migrate::to_lines(card.body()),
-            );
+        assert_eq!(bodies.len(), 1 + doc.cards().len());
+        row["main"]["body"] = bodies[0].clone();
+        for (n, body) in bodies[1..].iter().enumerate() {
+            row["cards"][n]["body"] = body.clone();
         }
         row
+    }
+
+    /// `**hi** there` in the line form.
+    fn v1_intro() -> serde_json::Value {
+        serde_json::json!({
+            "islands": [],
+            "lines": [{"containers": [], "kind": "para"}],
+            "marks": [{"end": 2, "start": 0, "type": "strong"}],
+            "text": "hi there",
+        })
+    }
+
+    /// One paragraph of `text` in the line form.
+    fn v1_para(text: &str, islands: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "islands": islands,
+            "lines": [{"containers": [], "kind": "para"}],
+            "marks": [],
+            "text": text,
+        })
     }
 
     fn locate_body_subtree(envelope: &str) -> &str {
@@ -1754,7 +1779,17 @@ title: Hi
                 .contains(&serde_json::json!({"type": "id", "value": id}))
         );
 
-        let mut older = v1_row(&doc, STORAGE_V0_129_0);
+        let mut older = v1_row(
+            &doc,
+            STORAGE_V0_129_0,
+            &[
+                v1_para("The body of the memorandum.", serde_json::json!([])),
+                v1_para(
+                    "This body and the metadata above are an indorsement card.",
+                    serde_json::json!([]),
+                ),
+            ],
+        );
         older["cards"][0]["payload"]["items"]
             .as_array_mut()
             .unwrap()
@@ -1805,11 +1840,7 @@ title: Hi
     /// fields migrated, the same ids on every load.
     #[test]
     fn an_older_row_migrates_its_body_and_saves_under_the_newest_tag() {
-        let intro = quillmark_content::lines::serial::to_canonical_value(
-            &quillmark_content::migrate::to_lines(
-                &super::super::import_body("**hi** there").unwrap(),
-            ),
-        );
+        let intro = v1_intro();
         for schema in [
             STORAGE_V0_135_0,
             STORAGE_V0_134_0,
@@ -1852,11 +1883,7 @@ title: Hi
     /// again before the line form stops being read.
     #[test]
     fn a_line_form_field_or_seed_value_migrates_and_warns() {
-        let intro = quillmark_content::lines::serial::to_canonical_value(
-            &quillmark_content::migrate::to_lines(
-                &super::super::import_body("**hi** there").unwrap(),
-            ),
-        );
+        let intro = v1_intro();
         for schema in [
             STORAGE_V0_135_0,
             STORAGE_V0_134_0,

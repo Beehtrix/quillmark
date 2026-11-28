@@ -434,10 +434,13 @@ Body.
 #[test]
 fn a_0_124_0_row_migrates_then_converges() {
     let quill = quill();
-    let body = |md: &str| {
-        quillmark_content::lines::serial::to_canonical_value(&quillmark_content::migrate::to_lines(
-            &crate::document::import_body(md).unwrap(),
-        ))
+    let line = |text: &str, marks: serde_json::Value| {
+        json!({
+            "islands": [],
+            "lines": [{"containers": [], "kind": "para"}],
+            "marks": marks,
+            "text": text,
+        })
     };
     let legacy = json!({
         "schema": "quillmark/document@0.124.0",
@@ -446,19 +449,17 @@ fn a_0_124_0_row_migrates_then_converges() {
                 { "type": "quill", "value": "conform_test@1.0.0" },
                 { "type": "kind", "value": "main" },
                 { "type": "field", "key": "subject", "value": "Q3 **results**" },
-                { "type": "field", "key": "note", "value":
-                    quillmark_content::lines::serial::to_canonical_value(
-                        &quillmark_content::migrate::to_lines(&quillmark_content::markdown::from_plaintext("a *literal* line"))) },
+                { "type": "field", "key": "note", "value": line("a *literal* line", json!([])) },
                 { "type": "field", "key": "qty", "value": 3 },
             ]},
-            "body": body("Main **body**.")
+            "body": line("Main body.", json!([{"end": 9, "start": 5, "type": "strong"}]))
         },
         "cards": [{
             "payload": { "items": [
                 { "type": "kind", "value": "entry" },
                 { "type": "field", "key": "prose", "value": "card **body**" },
             ]},
-            "body": body("Entry body.")
+            "body": line("Entry body.", json!([]))
         }]
     })
     .to_string();
