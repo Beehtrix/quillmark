@@ -194,6 +194,10 @@ title: Draft
     expect(doc.card(1).body.text).toBe('B')
     expect(() => doc.card(2)).toThrow() // out of range is a boundary error
 
+    // cardId(i) reads one card's $id without serializing the card.
+    expect(doc.cardId(1)).toBe(doc.card(1).id)
+    expect(() => doc.cardId(2)).toThrow()
+
     // seedOverlay reads one $seed[kind] entry off the main card cheaply, the
     // overlay you feed straight into quill.seedCard(kind, overlay).
     doc.storeSeedOverlay('note', { author: 'Seeded' })
