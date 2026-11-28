@@ -36,9 +36,9 @@ homepage = "https://quillmark.dev/"
 
 [workspace.dependencies]
 serde = { version = "~1.0", features = ["derive"] }
-serde-saphyr = "~2.1"
+serde-saphyr = "~2.2"
 serde_json = { version = "~1.0", features = ["preserve_order"] }
-jsonschema = { version = "~0.60", default-features = false }
+jsonschema = { version = "~0.61", default-features = false }
 thiserror = "~2.0"
 # The version Typst links, so the workspace builds one copy.
 toml = "~0.8"
@@ -105,7 +105,7 @@ proptest = "~1.12"
 quillmark-fixtures = { path = "crates/fixtures" }
 # PDF *reader*, test-only: reparses stamped output to assert on it. The
 # production writer is `pdf-writer`; the two are not interchangeable.
-lopdf = "0.46"
+lopdf = "0.47"
 
 roxmltree = "0.21"
 
