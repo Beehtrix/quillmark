@@ -251,12 +251,12 @@ fn an_indented_text_field_survives_emit_and_reparse() {
 /// same value and re-encodes to different bytes.
 #[test]
 fn only_the_canonical_spelling_of_a_content_field_projects_to_markdown() {
-    let content = quillmark_content::migrate::to_lines(
-        &quillmark_content::markdown::from_markdown("> quoted")
-            .unwrap()
-            .content,
-    );
-    let canonical = quillmark_content::lines::serial::to_canonical_value(&content);
+    let canonical = serde_json::json!({
+        "islands": [],
+        "lines": [{"containers": [{"container": "quote"}], "kind": "para"}],
+        "marks": [],
+        "text": "quoted",
+    });
     let mut spelled = canonical.clone();
     spelled["lines"][0]["containers"][0]["instance"] = serde_json::json!(0);
 

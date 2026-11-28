@@ -711,8 +711,8 @@ impl Content {
     ///
     /// Constructing neither normalizes nor checks: the canonical form is the
     /// caller's until [`into_lines`](Self::into_lines) runs, and
-    /// [`validate`](Self::validate) reports what that cannot repair. The codecs
-    /// ([`crate::migrate::to_lines`], [`Content::from_canonical_json`]) do both.
+    /// [`validate`](Self::validate) reports what that cannot repair. The
+    /// decode ([`Content::from_canonical_json`]) does both.
     pub fn new(text: String, lines: Vec<Line>) -> Self {
         Content {
             text,
@@ -743,63 +743,6 @@ impl Content {
     /// An empty content: one empty `Para` line, no marks, no islands.
     pub fn empty() -> Self {
         Content::new(String::new(), vec![Line::new(LineKind::Para)])
-    }
-
-    /// Total length in scalar.
-    pub fn len_scalars(&self) -> Scalar {
-        self.text.chars().count()
-    }
-
-    /// Whether this content is one line, as a `text` or `richtext` field
-    /// of one line requires: exactly one `Para` line, sitting in
-    /// no container, with no islands. [`Content::empty`] is one line, so a
-    /// blank one-line field passes.
-    pub fn is_inline(&self) -> bool {
-        self.islands.is_empty()
-            && self.lines.len() == 1
-            && self.lines[0].kind == LineKind::Para
-            && self.lines[0].containers.is_empty()
-    }
-
-    /// Whether this content satisfies the `text` constraint: no mark but an
-    /// anchor, no islands, and every line a plain `Para` sitting in no
-    /// container.
-    /// `continues` is unconstrained. [`Content::empty`] is plain.
-    ///
-    /// The distinguishing property of `text` over a mark-free `richtext` is
-    /// the *literal* codec ([`crate::markdown::from_plaintext`]), not this
-    /// predicate.
-    pub fn is_plain(&self) -> bool {
-        self.marks
-            .iter()
-            .all(|m| matches!(m.kind, MarkKind::Anchor { .. }))
-            && self.islands.is_empty()
-            && self
-                .lines
-                .iter()
-                .all(|l| l.kind == LineKind::Para && l.containers.is_empty())
-    }
-
-    /// Whether the text is empty or whitespace-only. An [`ISLAND_SLOT`] is not
-    /// whitespace, so an island-bearing content is never blank.
-    pub fn is_blank(&self) -> bool {
-        self.text.trim().is_empty()
-    }
-
-    /// Every family a `font_family` mark names, over the text and then each
-    /// island's cells and notes, in mark order with repeats.
-    pub fn font_families(&self) -> Vec<String> {
-        let family = |m: &Mark| match &m.kind {
-            MarkKind::FontFamily { name } => Some(name.clone()),
-            _ => None,
-        };
-        let mut out: Vec<String> = self.marks.iter().filter_map(family).collect();
-        for island in &self.islands {
-            for (_, marks) in island.island_type.cell_marks(&island.props) {
-                out.extend(marks.iter().filter_map(family));
-            }
-        }
-        out
     }
 
     /// Number of `\n`-separated segments: the required `lines.len()`.
@@ -1235,8 +1178,9 @@ fn from_model(marks: Vec<crate::model::Mark>) -> impl Iterator<Item = Mark> {
 mod tests {
     use super::*;
 
-    fn lines_of(md: &str) -> Lines {
-        crate::migrate::to_lines(&crate::markdown::from_markdown(md).unwrap().content)
+    /// The content `md` imports to.
+    fn imported(md: &str) -> crate::model::Content {
+        crate::markdown::from_markdown(md).unwrap().content
     }
 
     fn f(start: Scalar, end: Scalar, kind: MarkKind) -> Mark {
@@ -1287,34 +1231,6 @@ mod tests {
                 "{raw:?} is not a fixed point"
             );
         }
-    }
-
-    #[test]
-    fn is_blank_tracks_whitespace_and_islands() {
-        assert!(Content::empty().is_blank());
-        let mut ws = Content::empty();
-        ws.text = "  \n\t ".to_string();
-        ws.lines = vec![
-            Line {
-                kind: LineKind::Para,
-                containers: Vec::new(),
-                continues: false,
-            },
-            Line {
-                kind: LineKind::Para,
-                containers: Vec::new(),
-                continues: false,
-            },
-        ];
-        assert!(ws.is_blank(), "whitespace-only text is blank");
-
-        let mut has_text = Content::empty();
-        has_text.text = "x".to_string();
-        assert!(!has_text.is_blank());
-
-        let mut island_only = Content::empty();
-        island_only.text = ISLAND_SLOT.to_string();
-        assert!(!island_only.is_blank());
     }
 
     fn tagged(text: &str, kind: LineKind) -> Content {
@@ -1391,8 +1307,9 @@ mod tests {
                 .into_lines();
             assert_eq!(rt.validate(), Ok(()), "{what}");
             assert_eq!(rt.lines[0].kind, LineKind::Para, "{what}");
-            let md = crate::markdown::to_markdown(&crate::migrate::from_lines(&rt));
-            assert_eq!(lines_of(&md), rt, "{what} is not a fixed point: {md:?}");
+            let lifted = crate::migrate::from_lines(&rt);
+            let md = crate::markdown::to_markdown(&lifted);
+            assert_eq!(imported(&md), lifted, "{what} is not a fixed point: {md:?}");
         }
     }
 
@@ -1464,22 +1381,6 @@ mod tests {
             f(2, 2, MarkKind::Anchor { id: "x".into() }),
         ]);
         assert_eq!(got, vec![f(2, 2, MarkKind::Anchor { id: "x".into() })]);
-    }
-
-    #[test]
-    fn is_inline_only_for_empty_or_a_single_plain_para() {
-        for (md, inline) in [
-            ("", true),
-            ("just one line", true),
-            ("a *bold* run", true),
-            ("one\n\ntwo", false),
-            ("# heading", false),
-            ("- item", false),
-        ] {
-            let content = lines_of(md);
-            assert_eq!(content.is_inline(), inline, "{md:?}");
-        }
-        assert!(Content::empty().is_inline());
     }
 
     #[test]
@@ -1638,9 +1539,13 @@ mod tests {
         .into_lines();
         assert!(!rt.lines[1].continues);
         assert_eq!(rt.validate(), Ok(()));
-        let markdown = crate::markdown::to_markdown(&crate::migrate::from_lines(&rt));
-        let back = lines_of(&markdown);
-        assert_eq!(back, rt, "the markdown is a fixed point: {markdown:?}");
+        let lifted = crate::migrate::from_lines(&rt);
+        let markdown = crate::markdown::to_markdown(&lifted);
+        assert_eq!(
+            imported(&markdown),
+            lifted,
+            "the markdown is a fixed point: {markdown:?}"
+        );
     }
 
     #[test]

@@ -1819,10 +1819,7 @@ proptest! {
 mod diffs {
     use super::*;
     use quillmark_content::diff::{align, diff, replace, revise};
-    use quillmark_content::markdown::{
-        Loss, to_markdown, to_markdown_annotated, to_markdown_checked,
-    };
-    use quillmark_content::migrate::{from_lines, to_lines};
+    use quillmark_content::markdown::{to_markdown, to_markdown_annotated, to_markdown_checked};
 
     /// The two equal once every block, container and island id is renamed by
     /// where it first appears.
@@ -1851,44 +1848,6 @@ mod diffs {
             c
         }
         erased(want) == erased(got)
-    }
-
-    /// `c` with each `x-` block a paragraph, each `x-` mark dropped and each
-    /// `x-` island gone.
-    fn without_ext(mut c: Content) -> Content {
-        let ext_slots: Vec<usize> = c
-            .islands
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| matches!(i.island_type, IslandType::Ext(_)))
-            .map(|(n, _)| n)
-            .collect();
-        for n in ext_slots.into_iter().rev() {
-            let at = c
-                .text
-                .chars()
-                .enumerate()
-                .filter(|(_, ch)| *ch == ISLAND_SLOT)
-                .nth(n)
-                .unwrap()
-                .0;
-            let step = Step::Splice(Splice::new(at, ISLAND_SLOT.to_string(), ""));
-            c = apply(&c, &Change::new(vec![step])).unwrap().content;
-        }
-        for b in &mut c.blocks {
-            if matches!(b.kind, BlockKind::Ext { .. }) {
-                b.kind = BlockKind::Para;
-            }
-        }
-        c.marks.retain(|m| !matches!(m.kind, MarkKind::Ext { .. }));
-        for island in &mut c.islands {
-            for slot in island.slots.values_mut() {
-                slot.marks
-                    .retain(|m| !matches!(m.kind, MarkKind::Ext { .. }));
-            }
-        }
-        c.normalize();
-        c
     }
 
     fn without_anchors(mut c: Content) -> Content {
@@ -1934,27 +1893,6 @@ mod diffs {
                 }
                 let r = revise(&c, &to_markdown_annotated(&c).markdown).unwrap();
                 prop_assert_eq!(apply(&c, &r.change).unwrap().content, c.clone(), "{:?}", r.change);
-            }
-        }
-
-        /// The line form is a faithful view of every value but for what the
-        /// checked export names as its loss: an `x-` member, which it lowers,
-        /// and a slot whose breaks it spells otherwise.
-        #[test]
-        fn the_line_form_keeps_every_value_but_its_named_losses(d in document(), ops in ops()) {
-            for c in [d.clone(), apply(&d, &change_for(&d, &ops)).unwrap().content] {
-                let c = without_ext(c);
-                let mut lifted = align(&c, from_lines(&to_lines(&c)));
-                lifted.codec = c.codec;
-                let mut want = c.clone();
-                for loss in to_markdown_checked(&c).losses {
-                    let Loss::SlotBreaks { island, slot } = loss else { continue };
-                    for v in [&mut lifted, &mut want] {
-                        let i = v.islands.iter().position(|i| i.id == island).unwrap();
-                        v.islands[i].slots.insert(slot.clone(), Content::empty());
-                    }
-                }
-                prop_assert_eq!(lifted, want);
             }
         }
 

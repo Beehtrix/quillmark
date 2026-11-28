@@ -226,10 +226,12 @@ fn a_dropped_anchor_inside_a_field_names_the_content_holding_it() {
 /// drops it.
 #[test]
 fn an_anchor_in_content_stored_out_of_canonical_order_is_named_when_it_drops() {
-    let note = crate::document::import_body("a note to flag").unwrap();
-    let canonical = quillmark_content::lines::serial::to_canonical_value(
-        &quillmark_content::migrate::to_lines(&anchored(&note, "flag", "n1")),
-    );
+    let canonical = serde_json::json!({
+        "islands": [],
+        "lines": [{"containers": [], "kind": "para"}],
+        "marks": [{"attrs": {"id": "n1"}, "end": 14, "start": 10, "type": "anchor"}],
+        "text": "a note to flag",
+    });
     let reordered: serde_json::Map<String, serde_json::Value> = canonical
         .as_object()
         .unwrap()
