@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.142.0 - 2026-11-29
+
+Upgrade path: [0.141 → 0.142](docs/migrations/0.141-to-0.142.md). An unquoted
+value resolves by the YAML 1.2.2 core schema: `0012`, `1.50` and `0x1F` are
+numbers, not the text written, and YAML 1.1's `0b11`, `1_000`, `0X1F` and
+`-0x1F` are strings, which a `number` or `integer` field refuses, in a document
+and through the typed writer. An integer past 64 bits fails the parse with a
+hint to quote it. `<<` is an ordinary key and merges nothing, in a document and
+in `Quill.yaml`. Nothing lowers the content model to the line form: the hidden
+Rust `migrate::to_lines`, `lines::traverse`, `lines::serial::from_authored_value`,
+`migrate::lines_from_value` and `diff::lift` are removed, with the line form's
+`Content` readers. In WASM, `doc.cardId(i)` reads one card's `$id` without
+serializing the card.
+
+- fix(core)!: plain scalars resolve numbers by the YAML 1.2 core schema
+- fix(core)!: YAML has no merge keys, and an integer past 64 bits fails the parse
+- fix(core): a number spelled as the emitter spells it reads back as a number
+- fix(core): a signed NaN reads as text, as the YAML 1.2 core schema has it
+- fix(core): YAML errors for a null key, a self-alias and a bad !!int name no Rust type
+- refactor(content)!: nothing lowers the model to the line form
+- refactor(content)!: remove line-form code with no production caller
+- perf(wasm): doc.cardId(i) reads one card's $id without serializing the card
+- perf(acroform): an update whose field specs are unchanged keeps the stamped raster
+- perf(typst): one walk over the content fields feeds both content warnings
+- perf(backends): unpremultiply canvas rasters in place
+- perf(core): the numeric-spelling scan builds a path only for a spelling
+- ci(release): upload-cli downloads its five archives by name, and fails when one is missing
+- chore(deps): bump lopdf to 0.47, jsonschema to 0.61, and the cargo, actions and npm groups
+
 ## v0.141.0 - 2026-11-24
 
 Upgrade path: [0.140 → 0.141](docs/migrations/0.140-to-0.141.md). A `text` or

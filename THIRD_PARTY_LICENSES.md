@@ -2357,15 +2357,15 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.141.0
-- quillmark-content 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.141.0 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.142.0
+- quillmark-content 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.142.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -2579,9 +2579,9 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- clap 4.6.7 (https://github.com/clap-rs/clap)
+- clap 4.6.9 (https://github.com/clap-rs/clap)
 - clap_builder 4.6.7 (https://github.com/clap-rs/clap)
-- clap_derive 4.6.7 (https://github.com/clap-rs/clap)
+- clap_derive 4.6.9 (https://github.com/clap-rs/clap)
 
 ~~~~text
                                  Apache License
@@ -7015,8 +7015,8 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.141.0 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.141.0
+- quillmark-wasm 0.142.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.142.0
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codex 0.3.0 (https://github.com/typst/codex)
 - color 0.3.3 (https://github.com/linebender/color)
@@ -7028,7 +7028,7 @@ limitations under the License.
 - fearless_simd 1.1.0 (https://github.com/linebender/fearless_simd)
 - glidesort 0.1.2 (https://github.com/orlp/glidesort)
 - gloo-utils 0.2.0 (https://github.com/rustwasm/gloo/tree/master/crates/utils)
-- granit-parser 2.1.0 (https://github.com/bourumir-wyngs/granit-parser)
+- granit-parser 2.2.0 (https://github.com/bourumir-wyngs/granit-parser)
 - guillotiere 0.7.0 (https://github.com/nical/guillotiere)
 - half 2.7.1 (https://github.com/VoidStarKat/half-rs)
 - hayro-ccitt 0.3.0 (https://github.com/LaurenzV/hayro)
@@ -7057,19 +7057,19 @@ limitations under the License.
 - pin-project-lite 0.2.17 (https://github.com/taiki-e/pin-project-lite)
 - pixglyph 0.6.1 (https://github.com/typst/pixglyph)
 - portable-atomic 1.13.1 (https://github.com/taiki-e/portable-atomic)
-- proc-macro2 1.0.106 (https://github.com/dtolnay/proc-macro2)
+- proc-macro2 1.0.107 (https://github.com/dtolnay/proc-macro2)
 - pyo3-ffi 0.30.1 (https://github.com/pyo3/pyo3)
 - pyo3-macros-backend 0.30.1 (https://github.com/pyo3/pyo3)
 - pyo3-macros 0.30.1 (https://github.com/pyo3/pyo3)
 - pyo3 0.30.1 (https://github.com/pyo3/pyo3)
-- quote 1.0.45 (https://github.com/dtolnay/quote)
+- quote 1.0.47 (https://github.com/dtolnay/quote)
 - rand 0.10.2 (https://github.com/rust-random/rand)
 - rand 0.8.6 (https://github.com/rust-random/rand)
 - resvg 0.47.0 (https://github.com/linebender/resvg)
 - rustc-hash 2.1.2 (https://github.com/rust-lang/rustc-hash)
 - ryu 1.0.23 (https://github.com/dtolnay/ryu)
 - semver 1.0.28 (https://github.com/dtolnay/semver)
-- serde-saphyr 2.1.1 (https://github.com/bourumir-wyngs/serde-saphyr)
+- serde-saphyr 2.2.0 (https://github.com/bourumir-wyngs/serde-saphyr)
 - serde 1.0.229 (https://github.com/serde-rs/serde)
 - serde_bytes 0.11.19 (https://github.com/serde-rs/bytes)
 - serde_core 1.0.229 (https://github.com/serde-rs/serde)
@@ -7081,7 +7081,7 @@ limitations under the License.
 - siphasher 1.0.2 (https://github.com/jedisct1/rust-siphash)
 - subsetter 0.2.6 (https://github.com/typst/subsetter)
 - syn 2.0.117 (https://github.com/dtolnay/syn)
-- syn 3.0.3 (https://github.com/dtolnay/syn)
+- syn 3.0.10 (https://github.com/dtolnay/syn)
 - thin-vec 0.2.18 (https://github.com/mozilla/thin-vec)
 - thiserror-impl 2.0.21 (https://github.com/dtolnay/thiserror)
 - thiserror 2.0.21 (https://github.com/dtolnay/thiserror)
@@ -8226,7 +8226,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## MIT License
 
-- lopdf 0.46.0 (https://github.com/J-F-Liu/lopdf.git)
+- lopdf 0.47.0 (https://github.com/J-F-Liu/lopdf.git)
 
 ~~~~text
 MIT License
