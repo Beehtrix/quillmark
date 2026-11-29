@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.142.0 - 2026-11-29
+
+- fix(core): YAML errors for a null key, a self-alias and a bad !!int name no Rust type
+- refactor(content)!: nothing lowers the model to the line form
+- perf(wasm): doc.cardId(i) reads one card's $id without serializing the card
+- perf(backends): unpremultiply canvas rasters in place
+- fix(core): a signed NaN reads as text, as the YAML 1.2 core schema has it
+- build(deps): Bump the cargo group across 1 directory with 2 updates
+- perf(acroform): an update whose field specs are unchanged keeps the stamped raster
+- perf(typst): one walk over the content fields feeds both content warnings
+- refactor(content)!: remove line-form code with no production caller
+- refactor: private helpers that cannot fail return plain values
+- test(typst): share the memo plates and the fixture-document sweep
+- refactor(quillmark): flatten the one-file orchestration module into engine.rs
+- docs: describe content as blocks and containers, drop stale line-form callers
+- build(deps): Bump the actions group across 1 directory with 2 updates
+- build(deps-dev): Bump vitest in /crates/bindings/wasm in the npm group
+- fix(core)!: YAML has no merge keys, and an integer past 64 bits fails the parse
+- ci(release): upload-cli fails when a built CLI archive is missing
+- fix(core)!: plain scalars resolve numbers by the YAML 1.2 core schema
+- fix(core): a number spelled as the emitter spells it reads back as a number
+- test(core): an emitted number reads back as the number
+- perf(core): the numeric-spelling scan builds a path only for a spelling
+- ci(release): upload-cli downloads its five archives by name
+- build(deps): Bump lopdf from 0.46.0 to 0.47.0
+- build(deps): Bump jsonschema from 0.60.2 to 0.61.2
+
 ## v0.141.0 - 2026-11-24
 
 Upgrade path: [0.140 → 0.141](docs/migrations/0.140-to-0.141.md). A `text` or
