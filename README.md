@@ -52,18 +52,14 @@ cd my-quiver && npm install && npx quillkit studio
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-Maintained by [birdorbs](https://github.com/birdorbs).
-
 ## Status
 
-<!-- --8<-- [start:status] -->
 Quillmark is pre-1.0. It promises process, not formats:
 
 - **Anything can change.** `Quill.yaml`, the document Markdown and every API can change in any release.
-- **Every breaking release ships a migration guide.** Each [guide](https://quillmark.dev/migrations/) covers one version step, and a crossing of several works through them in order.
+- **Every breaking release ships a migration guide.** Each [guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md) covers one version step, and a crossing of several works through them in order.
 - **A stored document migrates forward on read.** A document saved as [versioned JSON](https://quillmark.dev/integration/persistence/) carries a version tag, and later releases migrate every supported past tag forward on read. A release that stops reading a tag says so in its guide, with how to rewrite the row before upgrading.
 - **A released quill version keeps meaning what it meant.** A change to a quill ships as a new version, bumped by what it costs a document already stored against it ([Quill Versioning](https://quillmark.dev/quills/versioning/)), so every patch in a `MAJOR.MINOR` series reads the documents an earlier patch stored, unchanged.
-<!-- --8<-- [end:status] -->
 
 ## Documentation
 
@@ -119,6 +115,8 @@ cargo run --example taro
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Quillmark is maintained by [birdorbs](https://birdorbs.com/).
 
 ## License
 

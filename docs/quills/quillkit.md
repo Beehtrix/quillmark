@@ -1,8 +1,7 @@
 ---
-description: "quillkit keeps a quiver of Quillmark quills as an npm project, and studio shows a quill's form beside its rendered page while you edit."
+title: "quillkit & studio"
+description: "quillkit keeps a quiver of Quillmark quills as an npm project, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs."
 ---
-
-# quillkit & studio
 
 `quillkit` is the tool for writing quills. It keeps a **quiver**, a collection of quills kept as an npm project, and it serves **studio**, a browser page that puts a quill's form beside its rendered page.
 
@@ -32,7 +31,7 @@ npx quillkit serve --open
 | `quillkit build [target]` | write the target's deployable files into `dist/`                           |
 | `quillkit preview`        | serve the build in `dist/` the way a static host will                      |
 
-A target is `studio`, where you judge the quills, or `app`, the form the people filling your documents in use. `studio` is the target when none is named.
+A target is `studio`, where you judge the quills, or `quiver`, the packed quiver alone for a host of your own. `studio` is the target when none is named.
 
 ## The loop
 
@@ -62,6 +61,16 @@ quills/
 
 Add the same line to an existing project that runs prettier, along with any other directory holding Quillmark documents.
 
+## Build a quill with Claude Code
+
+The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) builds a Typst quill from documents you already have. Hand it one to three examples as PDFs and it writes the `Quill.yaml` and the plate, then renders and compares until the page matches.
+
+```
+/plugin install quillmark --marketplace birdorbs/quillmark-js
+```
+
+Then ask for a quill and attach the examples, or run `/quillmark:create-quill`. The plugin measures each example, sorts its content into fixed text, fields and repeating parts, asks once for what no example shows, and stops when the render is inside 1 pt of the example or after five rounds. It finishes with `quillkit check --strict` and reports what matches, what it substituted and what it guessed.
+
 ## More
 
-[quillkit's README](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#readme) covers every flag, the app and how to brand it, and deploying to Vercel, Netlify or GitHub Pages.
+The [quillkit README](https://github.com/birdorbs/quillmark-js/blob/main/packages/quillkit/README.md) covers every flag and deploying to Vercel, Netlify or GitHub Pages.

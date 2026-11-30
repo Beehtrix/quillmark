@@ -1,8 +1,7 @@
 ---
+title: "card-yaml Blocks"
 description: "card-yaml blocks carry a Quillmark document's structured fields as YAML between ~~~ fences: the root block that names the quill, and composable cards."
 ---
-
-# card-yaml Blocks
 
 Quillmark documents carry structured metadata in **card-yaml blocks**:
 explicitly delimited blocks that isolate YAML data from the surrounding
@@ -33,11 +32,12 @@ The rules a writer meets first:
 - A code block in the prose takes a backtick fence: a `~~~` at column zero
   after a blank line opens a card-yaml block.
 
-!!! warning "Prettier breaks cards"
-    Prettier reprints every `~~~` fence as a backtick fence, which opens no
-    card, so a formatted document fails to parse. Keep Quillmark documents
-    out of prettier with a `.prettierignore` line naming their directory, such
-    as `quills/` in a quiver.
+:::caution[Prettier breaks cards]
+Prettier reprints every `~~~` fence as a backtick fence, which opens no
+card, so a formatted document fails to parse. Keep Quillmark documents
+out of prettier with a `.prettierignore` line naming their directory, such
+as `quills/` in a quiver.
+:::
 
 ## Block Structure
 
@@ -109,7 +109,7 @@ on the block's typed metadata.
 - **`$seed: <mapping>`** is a **root-only** mapping of per-kind seed overlays,
   keyed by card-kind. Like `$ext` it round-trips through Markdown and storage
   but **never** appears in the plate JSON; the seeding layer interprets it (see
-  [Per-kind seed overlays](../quills/seeding.md#per-kind-seed-overlays)). A composable card carrying `$seed` is rejected.
+  [card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). A composable card carrying `$seed` is rejected.
 
 `$` metadata entries may appear anywhere in the block's payload (the
 canonical emission puts them first, in the order `$quill`, `$kind`, `$id`,
