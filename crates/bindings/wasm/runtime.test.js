@@ -1194,6 +1194,93 @@ schema:
     expect(renders).toBe(1)
   })
 
+  it('a trap in one session latches every member of every session on its build', async () => {
+    let reads = 0
+    let build
+    const load = async () => {
+      if (build) return build
+      const real = await import('../../../pkg/render/wasm.js')
+      class Session {
+        get pageCount() {
+          reads++
+          return 1
+        }
+        regions() {
+          reads++
+          return []
+        }
+        fieldAt() {
+          reads++
+          return undefined
+        }
+        paint() {
+          throw new WebAssembly.RuntimeError('unreachable')
+        }
+        free() {}
+      }
+      class SessionEngine {
+        open() {
+          return new Session()
+        }
+      }
+      build = new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Engine') return SessionEngine
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+      return build
+    }
+    const engine = new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const quill = makeRuntimeQuill()
+    const first = await engine.open(quill, Document.parse(TEST_MARKDOWN))
+    const second = await engine.open(quill, Document.parse(TEST_MARKDOWN))
+    const thrown = (fn) => {
+      try {
+        fn()
+      } catch (err) {
+        return err
+      }
+    }
+
+    const trap = thrown(() => first.paint(null, 0, 1))
+    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
+    expect(thrown(() => second.pageCount)).toBe(trap)
+    expect(thrown(() => second.regions())).toBe(trap)
+    expect(thrown(() => first.fieldAt(0, 0, 0))).toBe(trap)
+    expect(reads).toBe(0)
+  })
+
+  it('a trap constructing a build\'s engine rejects as runtime::backend_trapped and latches the build', async () => {
+    let constructs = 0
+    let build
+    const load = async () => {
+      if (build) return build
+      const real = await import('../../../pkg/render/wasm.js')
+      class TrappingEngine {
+        constructor() {
+          constructs++
+          throw new WebAssembly.RuntimeError('unreachable')
+        }
+      }
+      build = new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Engine') return TrappingEngine
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+      return build
+    }
+    const engine = () => new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
+
+    const trap = await render(engine())
+    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
+    expect(trap.cause).toBeInstanceOf(WebAssembly.RuntimeError)
+    expect(await render(engine())).toBe(trap)
+    expect(constructs).toBe(1)
+  })
+
   it('a RangeError or InternalError for stack exhaustion rejects as runtime::backend_trapped, any other as itself', async () => {
     const throwingEngine = (err) =>
       new Engine({

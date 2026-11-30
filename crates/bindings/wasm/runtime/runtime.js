@@ -555,12 +555,15 @@ export class Engine {
 			this.#modules.set(load, modPromise);
 		}
 		const mod = await modPromise;
+		requireUntrapped(mod);
 
 		let built = this.#engines.get(load);
 		if (!built) {
 			try {
 				built = { engine: new mod.Engine(this.#fonts) };
 			} catch (refused) {
+				const trap = backendTrap(refused, mod);
+				if (trap !== refused) throw trap;
 				built = { refused };
 			}
 			this.#engines.set(load, built);
@@ -623,7 +626,6 @@ export class Engine {
 			? null
 			: quill.toTree();
 		const { mod, engine } = await this.#resolveBackend(backendId);
-		requireUntrapped(mod);
 		// The cached quill clone is intentionally not freed. `fn` MUST be
 		// synchronous: an async one would run against a freed doc clone.
 		try {
@@ -680,7 +682,6 @@ export class Engine {
 			? null
 			: quill.toTree();
 		const { mod, engine } = await this.#resolveBackend(backendId);
-		requireUntrapped(mod);
 		try {
 			return fn({ engine, quill: this.#cachedQuillClone(mod, backendId, quill, quillTree) });
 		} catch (err) {
@@ -734,42 +735,49 @@ export class LiveSession {
 	#mod;
 
 	/**
-	 * @param {Document} doc
-	 * @returns {import('./runtime.d.ts').ChangeSet}
+	 * Run `fn` against the build unless it has trapped, latching a trap `fn` raises.
+	 * @template T
+	 * @param {() => T} fn
+	 * @returns {T}
 	 */
-	update(doc) {
-		requireLocalDoc(doc, 'session.update(doc)');
-		requireUntrapped(this.#mod);
-		const docJson = doc.toStored();
-		try {
-			return withDocClone(this.#mod, docJson, (backendDoc) => this.#inner.update(backendDoc));
-		} catch (err) {
-			throw backendTrap(err, this.#mod);
-		}
-	}
-
-	get pageCount() {
-		return this.#inner.pageCount;
-	}
-	get warnings() {
-		return this.#inner.warnings;
-	}
-
-	/** @param {object} [options] */
-	render(options) {
+	#guarded(fn) {
 		requireUntrapped(this.#mod);
 		try {
-			return this.#inner.render(options ?? undefined);
+			return fn();
 		} catch (err) {
 			throw backendTrap(err, this.#mod);
 		}
 	}
 
 	/**
+	 * @param {Document} doc
+	 * @returns {import('./runtime.d.ts').ChangeSet}
+	 */
+	update(doc) {
+		requireLocalDoc(doc, 'session.update(doc)');
+		const docJson = doc.toStored();
+		return this.#guarded(() =>
+			withDocClone(this.#mod, docJson, (backendDoc) => this.#inner.update(backendDoc))
+		);
+	}
+
+	get pageCount() {
+		return this.#guarded(() => this.#inner.pageCount);
+	}
+	get warnings() {
+		return this.#guarded(() => this.#inner.warnings);
+	}
+
+	/** @param {object} [options] */
+	render(options) {
+		return this.#guarded(() => this.#inner.render(options ?? undefined));
+	}
+
+	/**
 	 * @returns {import('./runtime.d.ts').FieldRegion[]}
 	 */
 	regions() {
-		return this.#inner.regions();
+		return this.#guarded(() => this.#inner.regions());
 	}
 
 	/**
@@ -777,14 +785,14 @@ export class LiveSession {
 	 * @returns {import('./runtime.d.ts').FieldRegion[]}
 	 */
 	fieldBoxes(field) {
-		return this.#inner.fieldBoxes(field);
+		return this.#guarded(() => this.#inner.fieldBoxes(field));
 	}
 
 	/**
 	 * @returns {import('./runtime.d.ts').FieldCoverage[]}
 	 */
 	coverage() {
-		return this.#inner.coverage();
+		return this.#guarded(() => this.#inner.coverage());
 	}
 
 	/**
@@ -795,7 +803,7 @@ export class LiveSession {
 	 * @returns {string | undefined}
 	 */
 	fieldAt(page, x, y, tolPt) {
-		return this.#inner.fieldAt(page, x, y, tolPt);
+		return this.#guarded(() => this.#inner.fieldAt(page, x, y, tolPt));
 	}
 
 	/**
@@ -806,7 +814,7 @@ export class LiveSession {
 	 * @returns {import('./runtime.d.ts').ContentHit | undefined}
 	 */
 	positionAt(page, x, y, tolPt) {
-		return this.#inner.positionAt(page, x, y, tolPt);
+		return this.#guarded(() => this.#inner.positionAt(page, x, y, tolPt));
 	}
 
 	/**
@@ -815,12 +823,12 @@ export class LiveSession {
 	 * @returns {import('./runtime.d.ts').FieldRegion | undefined}
 	 */
 	locate(field, pos) {
-		return this.#inner.locate(field, pos);
+		return this.#guarded(() => this.#inner.locate(field, pos));
 	}
 
 	/** @param {number} page */
 	pageSize(page) {
-		return this.#inner.pageSize(page);
+		return this.#guarded(() => this.#inner.pageSize(page));
 	}
 
 	/**
@@ -829,12 +837,7 @@ export class LiveSession {
 	 * @param {number} scale
 	 */
 	paint(ctx, page, scale) {
-		requireUntrapped(this.#mod);
-		try {
-			this.#inner.paint(ctx, page, scale);
-		} catch (err) {
-			throw backendTrap(err, this.#mod);
-		}
+		this.#guarded(() => this.#inner.paint(ctx, page, scale));
 	}
 
 	free() {
