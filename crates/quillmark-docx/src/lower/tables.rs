@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, Rgb};
 use crate::model::{
@@ -246,18 +246,13 @@ impl<'a> Lower<'a> {
         Some(out)
     }
 
-    /// The paragraph whose first line is the highest of `row`'s cells on
+    /// The paragraph whose first line is the highest of a row's `cells` on
     /// `page`, with its cell's top inset: where Word's row starts from.
-    pub(super) fn first_line_in_row(
-        &self,
-        cells: &[NodeId],
-        row: u32,
-        page: u32,
-    ) -> Option<(NodeId, f64)> {
+    pub(super) fn first_line_in_row(&self, cells: &[NodeId], page: u32) -> Option<(NodeId, f64)> {
         cells
             .iter()
             .filter_map(|&c| match self.kind(c) {
-                NodeKind::Cell { row: r, inset, .. } if *r == row => Some((c, inset.top)),
+                NodeKind::Cell { inset, .. } => Some((c, inset.top)),
                 _ => None,
             })
             .flat_map(|(c, inset)| {
@@ -278,29 +273,26 @@ impl<'a> Lower<'a> {
             })
     }
 
-    /// Where the first line box of `row` starts on `page`.
-    fn row_top(&self, cells: &[NodeId], row: u32, page: u32) -> Option<f64> {
-        let (m, _) = self.first_line_in_row(cells, row, page)?;
+    /// Where the first line box of a row's `cells` starts on `page`.
+    fn row_top(&self, cells: &[NodeId], page: u32) -> Option<f64> {
+        let (m, _) = self.first_line_in_row(cells, page)?;
         let lines = &self.doc.nodes[m].lines;
         let pitch = self.strides.pitch(m, lines, self.par_style(m));
         Some(lines[0].baseline - 0.8 * pitch)
     }
 
-    /// Where the last line box of the cells that end in `row` ends on `page`,
-    /// past the closing paragraph of a cell that ends in a table.
+    /// Where the last line box of `cells`, those that end in one row, ends on
+    /// `page`, past the closing paragraph of a cell that ends in a table.
     fn row_text_bottom(
         &self,
         cells: &[NodeId],
-        row: u32,
         page: u32,
         closed: &HashSet<NodeId>,
     ) -> Option<f64> {
         cells
             .iter()
             .filter_map(|&c| match self.kind(c) {
-                NodeKind::Cell {
-                    row: r, rowspan, ..
-                } if r + (*rowspan).max(1) == row + 1 => {
+                NodeKind::Cell { .. } => {
                     let text = self
                         .doc
                         .subtree(c)
@@ -324,14 +316,12 @@ impl<'a> Lower<'a> {
             .reduce(f64::max)
     }
 
-    /// The inset of the cells of `row`, by the first of them.
-    fn row_inset(&self, cells: &[NodeId], row: u32) -> (f64, f64) {
+    /// The inset of a row's `cells`, by the first of them.
+    fn row_inset(&self, cells: &[NodeId]) -> (f64, f64) {
         cells
             .iter()
             .find_map(|&c| match self.kind(c) {
-                NodeKind::Cell { row: r, inset, .. } if *r == row => {
-                    Some((inset.top, inset.bottom))
-                }
+                NodeKind::Cell { inset, .. } => Some((inset.top, inset.bottom)),
                 _ => None,
             })
             .unwrap_or((0.0, 0.0))
@@ -351,6 +341,24 @@ impl<'a> Lower<'a> {
             unreachable!("a table node")
         };
         let cells = self.doc.cells_of(n);
+        let mut at = HashMap::new();
+        let mut covered = HashMap::new();
+        let mut starting: HashMap<u32, Vec<NodeId>> = HashMap::new();
+        let mut ending: HashMap<u32, Vec<NodeId>> = HashMap::new();
+        for &m in &cells {
+            if let NodeKind::Cell {
+                row, col, rowspan, ..
+            } = *self.kind(m)
+            {
+                at.entry((row, col)).or_insert(m);
+                for r in row + 1..row + rowspan {
+                    covered.entry((r, col)).or_insert(m);
+                }
+                starting.entry(row).or_default().push(m);
+                ending.entry(row + rowspan.max(1) - 1).or_default().push(m);
+            }
+        }
+        let none = Vec::new();
         for m in self.doc.subtree(n) {
             let owner = self.doc.ancestor(m, |k| {
                 matches!(k, NodeKind::Table { .. } | NodeKind::Cell { .. })
@@ -434,10 +442,12 @@ impl<'a> Lower<'a> {
                 }?;
                 Some((page, y0, y1))
             });
-            let (inset_top, inset_bottom) = self.row_inset(&cells, r as u32);
+            let starts = starting.get(&(r as u32)).unwrap_or(&none);
+            let ends = ending.get(&(r as u32)).unwrap_or(&none);
+            let (inset_top, inset_bottom) = self.row_inset(starts);
             let first_line = tops
                 .get(r)
-                .and_then(|&(page, _)| self.row_top(&cells, r as u32, page));
+                .and_then(|&(page, _)| self.row_top(starts, page));
             let margin_top = match (bounds, first_line) {
                 (Some((_, y0, _)), Some(line)) => (line - y0).max(0.0),
                 (Some(_), None) => 0.0,
@@ -451,13 +461,8 @@ impl<'a> Lower<'a> {
             let mut row_cells = Vec::new();
             let mut c = 0;
             while c < ncols {
-                let here = cells.iter().copied().find(|&m| {
-                    matches!(self.kind(m), NodeKind::Cell { col, row, .. } if *col as usize == c && *row as usize == r)
-                });
-                let covering = cells.iter().copied().find(|&m| {
-                    matches!(self.kind(m), NodeKind::Cell { col, row, rowspan, .. }
-                        if *col as usize == c && (*row as usize) < r && (*row + *rowspan) as usize > r)
-                });
+                let here = at.get(&(r as u32, c as u32)).copied();
+                let covering = covered.get(&(r as u32, c as u32)).copied();
                 let Some(m) = here.or(covering) else {
                     row_cells.push(Cell {
                         props: CellProps {
@@ -493,7 +498,7 @@ impl<'a> Lower<'a> {
                         .subtree(m)
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
-                        .and_then(|page| Some((page, self.row_top(&cells, r as u32, page)?)));
+                        .and_then(|page| Some((page, self.row_top(starts, page)?)));
                     let (mut blocks, left) = space::nested(self.children(m, &inner), top);
                     drawings.extend(left);
                     if matches!(blocks.last(), Some(Block::Table(_))) {
@@ -550,8 +555,7 @@ impl<'a> Lower<'a> {
                 c += span as usize;
             }
             let page = tops.get(r).map(|&(page, _)| page);
-            let text_bottom =
-                page.and_then(|page| self.row_text_bottom(&cells, r as u32, page, &closed));
+            let text_bottom = page.and_then(|page| self.row_text_bottom(ends, page, &closed));
             let above = match (bounds, first_line) {
                 (Some((_, y0, _)), Some(line)) => (y0 - line).max(0.0),
                 _ => 0.0,
@@ -569,7 +573,7 @@ impl<'a> Lower<'a> {
             if r + 1 == nrows {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
-                        .row_text_bottom(&cells, r as u32, p, &closed)
+                        .row_text_bottom(ends, p, &closed)
                         .map_or(y1, |text| text + margin_bottom);
                     (p, bottom)
                 });
