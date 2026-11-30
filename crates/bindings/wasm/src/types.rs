@@ -283,12 +283,12 @@ impl From<quillmark_core::region::ContentHit> for ContentHit {
 pub struct RenderOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<OutputFormat>,
-    /// Pixels per inch for PNG; ignored for PDF and SVG. Defaults to 144.0.
+    /// Pixels per inch for PNG; ignored for PDF, SVG and DOCX. Defaults to 144.0.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ppi: Option<f32>,
     /// 0-based page indices to render; `undefined` renders all pages. An index
     /// `>= pageCount` throws `backend::page_index_out_of_bounds`. Not supported
-    /// for PDF output: throws `backend::page_selection_not_supported`.
+    /// for PDF or DOCX output: throws `backend::page_selection_not_supported`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<usize>>,
     /// Populate `RenderResult.regions` with schema-field geometry, for consumers
@@ -296,8 +296,9 @@ pub struct RenderOptions {
     /// document-space even when `pages` selects a subset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub regions: Option<bool>,
-    /// The PDF document title, over the plate's own and then the quill's
-    /// `description`. A blank title counts as absent; ignored for PNG and SVG.
+    /// The PDF and DOCX document title, over the plate's own and then the
+    /// quill's `description`. A blank title counts as absent; ignored for PNG
+    /// and SVG.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }

@@ -78,9 +78,9 @@ impl PyEngine {
     /// `pages` selects 0-based page indices counting from the first page; a
     /// negative one selects no page and raises like an index past the last.
     ///
-    /// `title` is the PDF document title, over the plate's own and then the
-    /// quill's `description`; a blank one counts as absent, and PNG and SVG
-    /// ignore it.
+    /// `title` is the PDF and DOCX document title, over the plate's own and
+    /// then the quill's `description`; a blank one counts as absent, and PNG
+    /// and SVG ignore it.
     ///
     /// `today` is the render date, a `datetime.date` (default
     /// `datetime.date.today()`): a `today` date field renders as it, and so does

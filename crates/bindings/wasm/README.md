@@ -346,7 +346,9 @@ present-null `null`. A read never coerces a scalar (`qty: "3"` reads `"3"`);
 Use **`engine.render`** for one-shot exports (PDF/SVG/PNG/DOCX): compiles, emits
 artifacts, done. Use **`LiveSession`** (returned by `engine.open`) for
 reactive previews: the session is a persistent compiler. `paint` / `render` /
-`regions` / `fieldAt` read its current compile without recompiling, and `update(doc)`
+`regions` / `fieldAt` read its current compile without recompiling, except a
+DOCX `render`, which compiles the session's sources once more with layout
+probes to read the document's structure, and `update(doc)`
 recompiles in place on each edit, returning a `ChangeSet` whose `dirtyPages`
 tells you which pages to repaint (`dirty ∩ visible`). `update` is transactional:
 on throw, every read keeps serving the last-good compile. Don't open a session
@@ -376,7 +378,9 @@ Their `warnings` differ in reach. `engine.render` returns every
 compile's own, a decline among them;
 `session.render` and `session.warnings` carry the compile's alone, so read
 `quill.validate(doc)` beside them. Neither carries the load's: those stay on
-`doc.warnings`, and a revise's on its receipt.
+`doc.warnings`, and a revise's on its receipt. A DOCX render adds the
+export's `docx::*` warnings: what the Word file leaves out or carries
+differently from the laid-out page.
 
 ### Canvas Preview
 

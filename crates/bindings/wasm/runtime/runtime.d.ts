@@ -249,7 +249,7 @@ export interface Artifact {
 export interface RenderOptions {
 	format?: OutputFormat;
 	/**
-	 * Pixels per inch for raster formats (PNG); ignored by PDF and SVG.
+	 * Pixels per inch for raster formats (PNG); ignored by PDF, SVG and DOCX.
 	 * Defaults to 144. Must be finite, above 0, and small enough to keep both
 	 * sides of every rendered page within 16384 px — anything else throws
 	 * `backend::invalid_raster_scale`, whose hint past the ceiling names a ppi
