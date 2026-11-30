@@ -26,12 +26,12 @@ pub struct RenderArgs {
     #[arg(short, long, value_name = "FORMAT")]
     format: Option<String>,
 
-    /// Pixels per inch for png output (default: 144); pdf and svg ignore it
+    /// Pixels per inch for png output (default: 144); pdf, svg and docx ignore it
     #[arg(long, value_name = "PPI")]
     ppi: Option<f32>,
 
-    /// The pdf document title (default: the plate's own, else the quill's
-    /// description); png and svg ignore it
+    /// The pdf and docx document title (default: the plate's own, else the
+    /// quill's description); png and svg ignore it
     #[arg(long, value_name = "TITLE")]
     title: Option<String>,
 

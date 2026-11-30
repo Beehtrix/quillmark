@@ -1,9 +1,11 @@
 //! Lowering from layout values built here: what each node becomes in Word,
 //! and what the export says it left out.
 
+use std::collections::HashSet;
+
 use quillmark_docx::layout::{
-    Child, FontFace, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd, Node, NodeKind, Page,
-    PageSetup, Rgb, Sides, TextRun,
+    BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
+    Node, NodeKind, NumberFormat, Page, PageSetup, Rgb, Sides, TextRun,
 };
 use quillmark_docx::lower::lower;
 use quillmark_docx::model::{Block, Inline, Paragraph, RunContent, Twips};
@@ -338,4 +340,70 @@ fn a_contents_entry_is_spaced_from_the_entry_before_it_past_what_sits_between() 
         Some(0),
         "Word sets it after Beta, which is below it"
     );
+}
+
+#[test]
+fn an_empty_layout_lowers_without_panicking() {
+    let (document, _) = lower(&LayoutDoc::default());
+    assert!(document.sections.iter().all(|s| s.body.blocks.is_empty()));
+    assert!(!quillmark_docx::write_docx(&document).is_empty());
+}
+
+#[test]
+fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
+    let mut doc = paragraph("TeX Gyre Termes", &[("Body", LineEnd::Last)]);
+    let heading = line_under(&mut doc, 0, "Heading", 120.0);
+    doc.nodes[heading].kind = NodeKind::Heading {
+        level: 1,
+        outlined: true,
+        numbered: false,
+    };
+    for (i, name) in ["Normal", "heading 1", "Абв", "Где", "Role"]
+        .iter()
+        .enumerate()
+    {
+        let role = push_node(
+            &mut doc,
+            0,
+            NodeKind::Hint(BracketHint::Role {
+                name: name.to_string(),
+                next: None,
+            }),
+        );
+        line_under(&mut doc, role, name, 140.0 + 20.0 * i as f64);
+    }
+    for (name, format) in [
+        ("Letter Paragraph", NumberFormat::Decimal),
+        ("Letter-Paragraph", NumberFormat::LowerLetter),
+        ("Letter Paragraph 1", NumberFormat::Decimal),
+    ] {
+        push_node(
+            &mut doc,
+            0,
+            NodeKind::Hint(BracketHint::List {
+                name: name.into(),
+                levels: vec![HintLevel {
+                    format,
+                    prefix: String::new(),
+                    suffix: ".".into(),
+                    underline: false,
+                    visible: true,
+                    indent: None,
+                }],
+            }),
+        );
+    }
+    let (word, _) = lower(&doc);
+    let styles = &word.styles.styles;
+    let ids: HashSet<String> = styles.iter().map(|s| s.id.to_lowercase()).collect();
+    let names: HashSet<String> = styles.iter().map(|s| s.name.to_lowercase()).collect();
+    assert_eq!(ids.len(), styles.len(), "{styles:#?}");
+    assert_eq!(names.len(), styles.len(), "{styles:#?}");
+    let level_styles: HashSet<&str> = word
+        .numbering
+        .abstracts
+        .iter()
+        .map(|a| a.levels[0].style.as_deref().unwrap())
+        .collect();
+    assert_eq!(level_styles.len(), 3, "{level_styles:?}");
 }

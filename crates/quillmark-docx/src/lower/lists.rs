@@ -5,12 +5,13 @@ use crate::model::{
 };
 
 use super::space::Entry;
-use super::styles::style_id;
 use super::{Ctx, Lower, tw};
 
 /// A numbering scheme a `list` hint names: its levels and its first `w:num`.
 pub(super) struct Scheme {
     pub(super) name: String,
+    /// The stem of its level styles' ids.
+    pub(super) style: String,
     pub(super) abstract_id: u32,
     pub(super) levels: Vec<HintLevel>,
 }
@@ -94,7 +95,7 @@ impl<'a> Lower<'a> {
                     })
             })
             .collect();
-        let id = style_id(name);
+        let (id, display) = self.style_names.scheme(name);
         let mut word = Vec::new();
         for (i, l) in levels.iter().enumerate() {
             let indent = first_line(l.indent.unwrap_or(0.0));
@@ -132,7 +133,7 @@ impl<'a> Lower<'a> {
                     indent: Some(indent),
                     ..ParProps::default()
                 },
-                ..Style::paragraph(style, format!("{name} {}", i + 1), false)
+                ..Style::paragraph(style, format!("{display} {}", i + 1), false)
             });
         }
         self.numbering.abstracts.push(AbstractNum {
@@ -147,6 +148,7 @@ impl<'a> Lower<'a> {
         });
         self.schemes.push(Scheme {
             name: name.to_string(),
+            style: id,
             abstract_id,
             levels,
         });
@@ -361,7 +363,7 @@ impl<'a> Lower<'a> {
             return indent;
         }
         s.levels[l].indent = Some(at);
-        let style = format!("{}{}", style_id(&s.name), l + 1);
+        let style = format!("{}{}", s.style, l + 1);
         let abstract_id = s.abstract_id as usize;
         self.numbering.abstracts[abstract_id].levels[l].indent = first_line(at);
         if let Some(st) = self.extra_styles.iter_mut().find(|st| st.id == style) {

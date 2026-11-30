@@ -73,7 +73,12 @@ proptest! {
             let s = std::str::from_utf8(bytes).expect("utf-8");
             let doc = roxmltree::Document::parse(s).map_err(|e| TestCaseError::fail(format!("{name}: {e}")))?;
             if name == "word/document.xml" {
-                let t: String = doc.descendants().filter(|n| n.tag_name().name() == "t").filter_map(|n| n.text()).take(1).collect();
+                let run = doc.descendants().find(|n| n.tag_name().name() == "r").unwrap();
+                let t: String = run.children().filter_map(|n| match n.tag_name().name() {
+                    "t" => n.text(),
+                    "tab" => Some("\t"),
+                    _ => None,
+                }).collect();
                 prop_assert_eq!(t, xml_text(&text));
                 let style = doc.descendants().find(|n| n.tag_name().name() == "pStyle").unwrap();
                 prop_assert_eq!(style.attributes().next().unwrap().value(), xml_text(&attr));

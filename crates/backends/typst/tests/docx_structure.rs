@@ -9,6 +9,43 @@ use word::render;
 const PAGE: &str = "#set page(width: 300pt, height: 300pt, margin: 30pt)\n";
 
 #[test]
+fn a_list_starts_at_its_first_items_number_and_one_out_of_sequence_is_printed() {
+    let w = render(&format!("{PAGE}7. seven\n+ eight\n"));
+    let numbering = w.xml("word/numbering.xml");
+    assert!(numbering.contains(r#"<w:start w:val="7"/>"#), "{numbering}");
+    assert_eq!(w.texts(), ["seven", "eight"]);
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+
+    let w = render(&format!("{PAGE}1. one\n5. five\n"));
+    let texts = w.texts();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("5.") && t.ends_with("five")),
+        "{texts:?}"
+    );
+    assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_list_number_word_cannot_count_is_printed_and_reported() {
+    let w = render(&format!(
+        "{PAGE}#enum(numbering: \"*\", [First], [Second])\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with('*') && t.ends_with("First"))
+            && texts
+                .iter()
+                .any(|t| t.starts_with('†') && t.ends_with("Second")),
+        "{texts:?}"
+    );
+    assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
 fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     let w = render(&format!(
         "{PAGE}#set text(lang: \"de\")\nGuten Tag, ihr alle zusammen. \
@@ -504,6 +541,110 @@ fn the_footnote_rule_is_left_to_word_and_reaches_no_header() {
     assert!(!w.has("docx::shape_dropped"), "{:?}", w.codes);
 }
 
+#[test]
+fn a_footnote_number_set_left_of_its_text_hangs() {
+    let w = render(&format!(
+        "{PAGE}#set footnote.entry(indent: -1.5em)\nText.#footnote[The note.]\n"
+    ));
+    let notes = w.xml("word/footnotes.xml");
+    let ind = &notes[notes.find("<w:ind ").expect("an indent")..];
+    let ind = &ind[..ind.find("/>").expect("closed")];
+    assert!(ind.contains("w:hanging=\""), "{ind}");
+    assert!(!ind.contains("w:firstLine="), "{ind}");
+}
+
+#[test]
+fn a_negative_side_margin_is_written_as_none() {
+    let w = render("#set page(width: 300pt, height: 300pt, margin: (x: -10pt, y: 30pt))\nText.\n");
+    assert_eq!(w.sections()[0].margin_left, 0);
+    let doc = w.xml("word/document.xml");
+    let mar = &doc[doc.find("<w:pgMar ").expect("margins")..];
+    assert!(
+        mar[..mar.find("/>").unwrap()].contains(r#"w:right="0""#),
+        "{mar}"
+    );
+}
+
+#[test]
+fn a_table_with_no_cells_writes_no_table() {
+    let w = render(&format!(
+        "{PAGE}Before.\n#table(columns: 2)\n#grid(columns: 2)\nAfter.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("<w:tbl>"));
+    assert_eq!(w.texts(), ["Before.", "After."]);
+}
+
+/// The footnote references of every part that stand outside the main
+/// story: in another part, or in a text box of the body.
+fn stray_references(w: &word::Word) -> usize {
+    w.parts
+        .iter()
+        .filter(|(name, _)| name.ends_with(".xml"))
+        .map(|(name, bytes)| {
+            let xml = String::from_utf8_lossy(bytes);
+            let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+            doc.descendants()
+                .filter(|n| n.tag_name().name() == "footnoteReference")
+                .filter(|n| {
+                    name != "word/document.xml"
+                        || n.ancestors().any(|a| a.tag_name().name() == "txbxContent")
+                })
+                .count()
+        })
+        .sum()
+}
+
+#[test]
+fn a_footnote_marked_in_a_placed_box_keeps_its_number_and_ends_the_section() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + right, box(width: 4cm)[Boxed#footnote[Boxed note.]])\n"
+    ));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let boxed = w.body_drawings();
+    assert!(boxed.iter().any(|(_, d)| d.text == "Boxed1"), "{boxed:?}");
+    let note = w.par("1 Boxed note.");
+    assert_eq!(note.runs[0].vert.as_deref(), Some("superscript"));
+    assert_eq!(w.texts().last().map(String::as_str), Some("1 Boxed note."));
+}
+
+#[test]
+fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
+    let w = render(&format!(
+        "{PAGE}#set page(header: [Head#footnote[Header note.]])\nBody#footnote[Body note.].\n"
+    ));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    let header = &w.sections()[0].headers[0].1;
+    let lines: Vec<String> = w
+        .part_paragraphs(header)
+        .into_iter()
+        .flat_map(|p| p.drawings)
+        .flat_map(|d| d.lines)
+        .collect();
+    assert_eq!(lines, ["Head1"]);
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
+}
+
+#[test]
+fn a_footnote_marked_in_a_footnote_keeps_its_number_and_follows_the_note() {
+    let w = render(&format!("{PAGE}Body#footnote[Outer#footnote[Inner.]].\n"));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<w:footnoteReference").count(), 1);
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    let notes: Vec<&str> = notes
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(notes, ["Outer2", "2 Inner."]);
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
@@ -720,6 +861,22 @@ fn a_link_that_runs_script_keeps_its_text_and_is_reported() {
     assert_eq!(body.matches("<w:hyperlink").count(), 1, "{body}");
     let rels = w.xml("word/_rels/document.xml.rels");
     assert!(!rels.to_ascii_lowercase().contains("javascript"), "{rels}");
+}
+
+#[test]
+fn a_link_to_a_local_or_inline_target_keeps_its_text_and_is_reported() {
+    let w = render(&format!(
+        "{PAGE}See #link(\"FILE:///etc/passwd\")[one], #link(\"\\tvbscript:msgbox\")[two], \
+         #link(\"data:text/html,x\")[three] and #link(\"https://example.com/file:x\")[four].\n"
+    ));
+    assert!(w.has("docx::link_script"), "{:?}", w.codes);
+    assert_eq!(w.texts(), ["See one, two, three and four."]);
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:hyperlink").count(), 1, "{body}");
+    let rels = w.xml("word/_rels/document.xml.rels").to_ascii_lowercase();
+    for scheme in ["file:", "vbscript:", "data:"] {
+        assert!(!rels.contains(&format!("\"{scheme}")), "{rels}");
+    }
 }
 
 #[test]

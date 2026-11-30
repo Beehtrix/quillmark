@@ -39,6 +39,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut rels_parts = Vec::new();
 
     let mut ctx = PartCtx::new(&mut ids);
+    ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
     rels_parts.push(("word/_rels/document.xml.rels".to_string(), doc_rels.clone()));
@@ -203,11 +204,13 @@ fn uri(url: &str) -> String {
     out
 }
 
-/// What writing one part's content shares: the id counter and the part's
-/// relationships.
+/// What writing one part's content shares: the id counter, the part's
+/// relationships, and whether the story being written is the main one,
+/// the only story Word lets hold a footnote reference.
 struct PartCtx<'a> {
     ids: &'a mut u32,
     rels: Rels,
+    main_story: bool,
 }
 
 impl<'a> PartCtx<'a> {
@@ -215,6 +218,7 @@ impl<'a> PartCtx<'a> {
         Self {
             ids,
             rels: Rels::default(),
+            main_story: false,
         }
     }
 
@@ -268,7 +272,8 @@ fn write_blocks(x: &mut Xml, blocks: &Blocks, ctx: &mut PartCtx) {
 fn write_block(x: &mut Xml, block: &Block, ctx: &mut PartCtx) {
     match block {
         Block::Paragraph(p) => write_paragraph(x, p, None, ctx),
-        Block::Table(t) => write_table(x, t, ctx),
+        Block::Table(t) if t.rows.iter().any(|r| !r.cells.is_empty()) => write_table(x, t, ctx),
+        Block::Table(_) => {}
         Block::Toc(t) => write_toc(x, t, ctx),
     }
 }
@@ -614,11 +619,19 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
     for c in &r.content {
         match c {
             RunContent::Text(t) => {
-                let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
-                if preserve {
-                    x.leaf("w:t", &[("xml:space", "preserve")], t);
-                } else {
-                    x.leaf("w:t", &[], t);
+                for (i, t) in t.split('\t').enumerate() {
+                    if i > 0 {
+                        x.empty("w:tab", &[]);
+                    }
+                    if t.is_empty() {
+                        continue;
+                    }
+                    let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
+                    if preserve {
+                        x.leaf("w:t", &[("xml:space", "preserve")], t);
+                    } else {
+                        x.leaf("w:t", &[], t);
+                    }
                 }
             }
             RunContent::Tab => x.empty("w:tab", &[]),
@@ -626,7 +639,13 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
             RunContent::Break(BreakKind::Page) => x.empty("w:br", &[("w:type", "page")]),
             RunContent::Drawing(d) => write_drawing(x, d, ctx),
             RunContent::FootnoteRef(i) => {
-                x.empty("w:footnoteReference", &[("w:id", &(i + 1).to_string())]);
+                debug_assert!(
+                    ctx.main_story,
+                    "a footnote reference outside the main story"
+                );
+                if ctx.main_story {
+                    x.empty("w:footnoteReference", &[("w:id", &(i + 1).to_string())]);
+                }
             }
             RunContent::FootnoteMark => x.empty("w:footnoteRef", &[]),
         }
@@ -746,7 +765,9 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.close("wps:spPr");
             x.open("wps:txbx", &[]);
             x.open("w:txbxContent", &[]);
+            let main_story = std::mem::replace(&mut ctx.main_story, false);
             write_blocks(x, &tb.body, ctx);
+            ctx.main_story = main_story;
             x.close("w:txbxContent");
             x.close("wps:txbx");
             let wrap = if tb.wrap { "square" } else { "none" };
@@ -888,7 +909,7 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
         x.empty("w:gridCol", &[("w:w", &w.max(&0).to_string())]);
     }
     x.close("w:tblGrid");
-    for row in &t.rows {
+    for row in t.rows.iter().filter(|r| !r.cells.is_empty()) {
         x.open("w:tr", &[]);
         let rp = &row.props;
         if rp.cant_split || rp.header || rp.min_height.is_some() {

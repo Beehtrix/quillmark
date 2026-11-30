@@ -145,7 +145,7 @@ impl Artifact {
 pub struct RenderOptions {
     pub output_format: Option<OutputFormat>,
     /// Pixels per inch for raster output formats (e.g., PNG).
-    /// Ignored for vector/document formats (PDF, SVG).
+    /// Ignored for vector/document formats (PDF, SVG, DOCX).
     /// `None` resolves to [`RenderOptions::DEFAULT_PPI`] through
     /// [`ppi_or_default`](RenderOptions::ppi_or_default).
     ///

@@ -65,8 +65,15 @@ pub fn unsupported_format(
 ) -> RenderError {
     RenderError::coded_hint(
         "backend::format_not_supported",
-        format!("{format:?} not supported by the {backend} backend"),
-        format!("Supported formats: {supported:?}"),
+        format!("{format} is not supported by the {backend} backend"),
+        format!(
+            "supported formats: {}",
+            supported
+                .iter()
+                .map(OutputFormat::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     )
 }
 

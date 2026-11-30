@@ -948,8 +948,18 @@ impl Reader<'_> {
             typst::foundations::Smart::Custom(n) => n,
             typst::foundations::Smart::Auto => 1,
         };
+        let numbers: Vec<Option<u64>> = list
+            .children
+            .iter()
+            .map(|item| item.number.get(styles).custom())
+            .collect();
+        let start = numbers.first().copied().flatten().unwrap_or(start);
+        let counted = numbers
+            .iter()
+            .zip(start..)
+            .all(|(n, at)| n.is_none_or(|n| n == at));
         let marker = match list.numbering.get_ref(styles) {
-            Numbering::Pattern(p) if !list.reversed.get(styles) => {
+            Numbering::Pattern(p) if counted && !list.reversed.get(styles) => {
                 let format = |sys: &dyn Fn() -> Option<&'static str>| match sys() {
                     Some("1") => Some(NumberFormat::Decimal),
                     Some("a") => Some(NumberFormat::LowerLetter),
@@ -965,9 +975,10 @@ impl Reader<'_> {
                 let counters: Option<Vec<(String, NumberFormat)>> = if list.full.get(styles) {
                     (0..=depth).map(piece).collect()
                 } else {
-                    let (_, f) = piece(depth)?;
-                    let prefix = p.pieces.first().map(|(s, _)| s.to_string());
-                    Some(vec![(prefix.unwrap_or_default(), f)])
+                    piece(depth).map(|(_, f)| {
+                        let prefix = p.pieces.first().map(|(s, _)| s.to_string());
+                        vec![(prefix.unwrap_or_default(), f)]
+                    })
                 };
                 match counters {
                     Some(counters) if !p.pieces.is_empty() => Marker::Numbered {

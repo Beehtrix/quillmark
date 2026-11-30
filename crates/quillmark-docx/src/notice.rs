@@ -34,6 +34,8 @@ pub enum Code {
     InkDropped,
     ProbesDisabled,
     FormFieldDeclined,
+    FootnoteNested,
+    FootnoteBoxed,
 }
 
 impl Code {
@@ -62,6 +64,7 @@ impl Code {
             Code::InkDropped => "docx::ink_dropped",
             Code::ProbesDisabled => "docx::probes_disabled",
             Code::FormFieldDeclined => "docx::form_field_declined",
+            Code::FootnoteNested | Code::FootnoteBoxed => "docx::footnote_frozen",
         }
     }
 
@@ -112,7 +115,10 @@ impl Code {
                  the export can tell is the page number or as a number Word can count, so it \
                  stays as printed text"
             ),
-            Code::LinkScript => format!("{n} link(s) that run script are carried as plain text"),
+            Code::LinkScript => format!(
+                "{n} link(s) to a javascript:, vbscript:, data: or file: target are carried as \
+                 plain text"
+            ),
             Code::UnstructuredText => format!(
                 "{n} line(s) of text that no element tags are set as a paragraph each, as printed"
             ),
@@ -157,6 +163,14 @@ impl Code {
             Code::FormFieldDeclined => format!(
                 "{n} form or signature field(s) the PDF carries as widgets have no Word \
                  counterpart and are left out"
+            ),
+            Code::FootnoteNested => format!(
+                "{n} footnote(s) marked inside another footnote keep their number as printed \
+                 text, and their text follows the note that holds the mark"
+            ),
+            Code::FootnoteBoxed => format!(
+                "{n} footnote(s) marked in a header, footer or placed object keep their number \
+                 as printed text, and the text Typst sets for them ends their section"
             ),
         }
     }
