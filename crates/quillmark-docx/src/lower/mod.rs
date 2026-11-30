@@ -646,7 +646,11 @@ impl<'a> Lower<'a> {
                 p.props.indent = Some(Indent {
                     left: None,
                     right: None,
-                    first: Some(FirstLine::Indent(tw(x))),
+                    first: Some(if x >= 0.0 {
+                        FirstLine::Indent(tw(x))
+                    } else {
+                        FirstLine::Hanging(tw(-x))
+                    }),
                 });
             }
             p.content.insert(

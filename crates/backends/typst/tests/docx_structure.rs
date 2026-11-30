@@ -504,6 +504,18 @@ fn the_footnote_rule_is_left_to_word_and_reaches_no_header() {
     assert!(!w.has("docx::shape_dropped"), "{:?}", w.codes);
 }
 
+#[test]
+fn a_footnote_number_set_left_of_its_text_hangs() {
+    let w = render(&format!(
+        "{PAGE}#set footnote.entry(indent: -1.5em)\nText.#footnote[The note.]\n"
+    ));
+    let notes = w.xml("word/footnotes.xml");
+    let ind = &notes[notes.find("<w:ind ").expect("an indent")..];
+    let ind = &ind[..ind.find("/>").expect("closed")];
+    assert!(ind.contains("w:hanging=\""), "{ind}");
+    assert!(!ind.contains("w:firstLine="), "{ind}");
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
