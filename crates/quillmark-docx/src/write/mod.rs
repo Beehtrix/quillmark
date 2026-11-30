@@ -268,7 +268,8 @@ fn write_blocks(x: &mut Xml, blocks: &Blocks, ctx: &mut PartCtx) {
 fn write_block(x: &mut Xml, block: &Block, ctx: &mut PartCtx) {
     match block {
         Block::Paragraph(p) => write_paragraph(x, p, None, ctx),
-        Block::Table(t) => write_table(x, t, ctx),
+        Block::Table(t) if t.rows.iter().any(|r| !r.cells.is_empty()) => write_table(x, t, ctx),
+        Block::Table(_) => {}
         Block::Toc(t) => write_toc(x, t, ctx),
     }
 }
@@ -888,7 +889,7 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
         x.empty("w:gridCol", &[("w:w", &w.max(&0).to_string())]);
     }
     x.close("w:tblGrid");
-    for row in &t.rows {
+    for row in t.rows.iter().filter(|r| !r.cells.is_empty()) {
         x.open("w:tr", &[]);
         let rp = &row.props;
         if rp.cant_split || rp.header || rp.min_height.is_some() {

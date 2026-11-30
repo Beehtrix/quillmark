@@ -528,6 +528,15 @@ fn a_negative_side_margin_is_written_as_none() {
     );
 }
 
+#[test]
+fn a_table_with_no_cells_writes_no_table() {
+    let w = render(&format!(
+        "{PAGE}Before.\n#table(columns: 2)\n#grid(columns: 2)\nAfter.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("<w:tbl>"));
+    assert_eq!(w.texts(), ["Before.", "After."]);
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");

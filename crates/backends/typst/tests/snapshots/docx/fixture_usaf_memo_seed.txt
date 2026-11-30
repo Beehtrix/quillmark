@@ -11,7 +11,6 @@ section 0, next page
     cell 0,1
       P "  " before=0 after=- line=279
     cell 0,2
-      T
       P "" before=0 after=0 line=20
   P "" before=0 after=0 line=279
   T

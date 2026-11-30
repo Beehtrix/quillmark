@@ -399,6 +399,9 @@ impl<'a> Lower<'a> {
             })
             .max()
             .unwrap_or(0) as usize;
+        if nrows == 0 {
+            return Vec::new();
+        }
         let closing_stroke = cells
             .iter()
             .filter_map(|&m| match self.kind(m) {
