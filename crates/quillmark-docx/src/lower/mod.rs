@@ -279,7 +279,9 @@ impl<'a> Lower<'a> {
         let mut had = [[false; 2]; 2];
         let mut prev_number: Option<u64> = None;
         for ((pages, body), &start) in groups.iter().zip(bodies).zip(starts) {
-            let first = &doc.pages[pages[0]];
+            let Some(first) = pages.first().map(|&p| &doc.pages[p]) else {
+                continue;
+            };
             let s = first.setup;
             let (mut header, mut footer, title_page) =
                 self.chrome(pages, &mut headers, &mut footers);

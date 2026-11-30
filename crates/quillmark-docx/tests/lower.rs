@@ -339,3 +339,10 @@ fn a_contents_entry_is_spaced_from_the_entry_before_it_past_what_sits_between() 
         "Word sets it after Beta, which is below it"
     );
 }
+
+#[test]
+fn an_empty_layout_lowers_without_panicking() {
+    let (document, _) = lower(&LayoutDoc::default());
+    assert!(document.sections.iter().all(|s| s.body.blocks.is_empty()));
+    assert!(!quillmark_docx::write_docx(&document).is_empty());
+}

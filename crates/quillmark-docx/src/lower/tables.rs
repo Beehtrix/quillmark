@@ -157,11 +157,7 @@ impl<'a> Lower<'a> {
             let first = pars
                 .iter()
                 .filter_map(|&p| self.doc.nodes[p].lines.first())
-                .min_by(|a, b| {
-                    (a.page, a.baseline)
-                        .partial_cmp(&(b.page, b.baseline))
-                        .unwrap()
-                })?
+                .min_by(|a, b| a.page.cmp(&b.page).then(a.baseline.total_cmp(&b.baseline)))?
                 .clone();
             let style = style_of(self.doc, lead);
             let lead_lines = self.doc.nodes[lead].lines.clone();

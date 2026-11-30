@@ -333,7 +333,7 @@ impl<'a> Lower<'a> {
         let mut numbered = None;
         if let (Some(lab), Some((scheme, num, first))) = (label, ctx.hint_list) {
             if let NodeKind::Hint(BracketHint::Label { level }) = self.kind(lab).clone() {
-                let l = (level as usize - 1).min(8);
+                let l = (level as usize).saturating_sub(1).min(8);
                 let next = self.counters.get(&num).map_or(0, |c| c[l]) + 1;
                 let spec = &self.schemes[scheme].levels[l];
                 let word = word_number(next, num_format(spec.format)).unwrap_or_default();
