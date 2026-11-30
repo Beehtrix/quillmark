@@ -1,3 +1,7 @@
+---
+description: "Paint Quillmark pages straight into a canvas for a live editor preview in the browser with the WebAssembly package, from a cached compile."
+---
+
 # Live Preview
 
 For editor-style previews, paint pages directly into a `<canvas>` instead of

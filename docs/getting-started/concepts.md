@@ -1,3 +1,7 @@
+---
+description: "How Quillmark fits together: the engine, quills, documents, cards, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces."
+---
+
 # Concepts
 
 Quillmark is the whole framework: the Markdown format and its card-yaml blocks, the quill schema model, the engine that renders, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces over them.

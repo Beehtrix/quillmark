@@ -1,3 +1,7 @@
+---
+description: "Upgrade Quillmark across releases: one migration guide per breaking version step, each naming its headline break."
+---
+
 # Migration Guides
 
 A release that breaks the document syntax, the plate-JSON wire format, or a

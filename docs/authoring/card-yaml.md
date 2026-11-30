@@ -1,3 +1,7 @@
+---
+description: "card-yaml blocks carry a Quillmark document's structured fields as YAML between ~~~ fences: the root block that names the quill, and composable cards."
+---
+
 # card-yaml Blocks
 
 Quillmark documents carry structured metadata in **card-yaml blocks**:

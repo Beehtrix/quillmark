@@ -1,3 +1,7 @@
+---
+description: "Quillmark Markdown is CommonMark with GitHub Flavored Markdown extensions and three declared deviations. Learn what to write in a Quillmark document."
+---
+
 # Markdown Syntax
 
 Quillmark Markdown is a **superset of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)** with a small set of [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions and **three declared deviations**: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero-always-opens-a-card-yaml-block). If you already know CommonMark, you only need to learn what is on this page.

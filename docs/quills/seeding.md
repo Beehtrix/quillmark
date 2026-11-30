@@ -1,3 +1,7 @@
+---
+description: "How a Quillmark quill yields a seed, the starter document an editor opens, and the empty document every plate must render, from Quill.yaml alone."
+---
+
 # Seeding & the Empty Document
 
 A quill's schema yields two ready-made documents: a **seed** (a starter document to edit) and the **empty document** (the type-minimal input every plate must render). Both come from `Quill.yaml` alone: no one hand-writes them. A model authors through the [authoring document](../integration/llm-authoring.md) instead.

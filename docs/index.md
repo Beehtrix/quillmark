@@ -1,3 +1,7 @@
+---
+description: "Quillmark is an open source, schema-driven document framework: write Markdown, validate it against a schema, and render PDF, SVG, PNG or Word through Typst or a PDF form."
+---
+
 # Quillmark
 
 [![Crates.io](https://img.shields.io/crates/v/quillmark.svg)](https://crates.io/crates/quillmark)

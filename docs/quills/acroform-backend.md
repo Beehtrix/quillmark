@@ -1,3 +1,7 @@
+---
+description: "Fill existing PDF forms from Markdown with Quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
+---
+
 # PDF Form Backend (acroform)
 
 The `acroform` backend fills existing PDF forms: something the Typst backend fundamentally cannot do (Typst cannot embed a PDF page, so a Typst path would rasterize the form and lose fidelity). Instead of generating a page from a plate, `acroform` stamps a fresh AcroForm onto a pre-existing background and binds your document's values into the widgets.

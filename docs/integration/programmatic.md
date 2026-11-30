@@ -1,3 +1,7 @@
+---
+description: "Build a Quillmark Document in code through validated, schema-bound mutators, so a database row becomes a rendered PDF without assembling Markdown by hand."
+---
+
 # Programmatic Construction
 
 Build a `Document` in memory (no Markdown text) through validated, schema-bound mutators. Every write enforces the same field-name, depth, and kind rules the Markdown parser does, so a constructed document cannot be invalid. This is the surface for programs: a database row becomes a rendered PDF without assembling YAML or Markdown by hand.

@@ -1,3 +1,7 @@
+---
+description: "Complete reference for Quill.yaml: quill metadata, field types, card kinds, defaults, examples, UI hints and backend settings, with a JSON Schema for editors."
+---
+
 # Quill.yaml Reference
 
 Complete reference for authoring `Quill.yaml` configuration files. For a hands-on introduction, see [Creating Quills](creating-quills.md).
