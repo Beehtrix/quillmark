@@ -1,3 +1,7 @@
+---
+description: "Render your first PDF with Quillmark from Python, JavaScript, Rust or the CLI: a two-file quill, one Markdown document, and the code that renders it."
+---
+
 # Quickstart
 
 From nothing to a PDF. Every path below renders the same two-file quill: a

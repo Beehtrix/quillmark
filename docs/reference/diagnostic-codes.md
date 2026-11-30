@@ -1,3 +1,7 @@
+---
+description: "The complete list of Quillmark diagnostic codes by namespace: parse, validation, quill and backend codes to route errors on."
+---
+
 # Diagnostic Codes
 
 Every `code` a `Diagnostic` can carry, by namespace. Route on these, not on `message` ([Error Handling](../integration/error-handling.md)). The list is complete. A code leaves this page only in a release whose migration guide names it.

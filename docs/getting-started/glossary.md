@@ -1,3 +1,7 @@
+---
+description: "Every term Quillmark uses, defined in a line or two: quill, card, seed, plate, blank, ink, region, quiver, authoring document and more."
+---
+
 # Glossary
 
 The words Quillmark uses, each in one place. [Concepts](concepts.md) shows how the pieces fit together.

@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - 'overrides/**'
       - '.github/workflows/docs.yml'
       # Snippet-included into the site, which the strict build checks.
       - 'prose/references/**'

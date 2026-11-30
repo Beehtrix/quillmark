@@ -1,3 +1,7 @@
+---
+description: "Embed Quillmark in an app with the Python package, the npm WebAssembly package or the Rust crates: the Engine, Quill and Document objects every integration uses."
+---
+
 # Integrating Quillmark
 
 Quillmark embeds in an app through two published bindings (**Python** (`quillmark` on PyPI) and **JavaScript/WASM** (`@quillmark/wasm` on npm)) over one Rust library. Rust consumers use the crates directly ([docs.rs](https://docs.rs/quillmark)).

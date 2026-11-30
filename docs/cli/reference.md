@@ -1,3 +1,7 @@
+---
+description: "Install the Quillmark CLI and render, validate and check quills and documents from the command line or CI: every command and flag."
+---
+
 # CLI Reference
 
 Command-line interface for Quillmark rendering.
