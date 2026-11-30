@@ -307,9 +307,9 @@ impl<'a> Lower<'a> {
                     landscape: s.flipped,
                     margins: PageMargins {
                         top: tw(s.margins.top),
-                        right: tw(s.margins.right),
+                        right: tw(s.margins.right.max(0.0)),
                         bottom: tw(s.margins.bottom),
-                        left: tw(s.margins.left),
+                        left: tw(s.margins.left.max(0.0)),
                         header: tw((s.margins.top - s.header_ascent - 1.0).max(0.0)),
                         footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
                     },

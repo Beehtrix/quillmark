@@ -516,6 +516,18 @@ fn a_footnote_number_set_left_of_its_text_hangs() {
     assert!(!ind.contains("w:firstLine="), "{ind}");
 }
 
+#[test]
+fn a_negative_side_margin_is_written_as_none() {
+    let w = render("#set page(width: 300pt, height: 300pt, margin: (x: -10pt, y: 30pt))\nText.\n");
+    assert_eq!(w.sections()[0].margin_left, 0);
+    let doc = w.xml("word/document.xml");
+    let mar = &doc[doc.find("<w:pgMar ").expect("margins")..];
+    assert!(
+        mar[..mar.find("/>").unwrap()].contains(r#"w:right="0""#),
+        "{mar}"
+    );
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
