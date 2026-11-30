@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.142.1 - 2026-11-30
+
+- feat(wasm): latch a trapped build so every later call rejects with its trap (#2577)
+- docs: write the pages in Starlight's syntax (#2576)
+- docs: capitalize Quillmark in prose
+- Center the logo's nib so its back edge meets the ring's centre
+- docs: trim the backend and Quill.yaml references and add Why quillmark (#2574)
+- Cross-link quillmark.dev, birdorbs.com and GitHub (#2573)
+- docs: cut the site to twenty pages
+- docs: follow quillkit 0.30.0 and @quillmark/svelte 0.45.0 (#2571)
+- docs: deploy quillmark.dev from the Starlight site (#2570)
+- docs: design the Starlight site's front page (#2569)
+- docs: bring the JavaScript package pages into the Starlight site (#2568)
+- docs: scaffold the Starlight site and write quillmark in lowercase (#2567)
+- Shorten the share card tagline (#2566)
+- Move the logo's nib into the Q's tail (#2565)
+- docs: set the share card's wordmark in lowercase
+- docs: show the Quillmark mark at the top of the README
+- docs: redraw the share card with the new mark
+- docs: switch the site mark to the zinc nib, light and dark
+- docs: give the site the Quillmark mark as logo and favicon
+- docs(migrations): a text field prints a plain +phone, exponent or -0 as the number (#2561)
+- docs: link birdorbs.com from the site footer with the birdorbs mark
+- docs: add per-page descriptions, share cards and structured data to the site
+- docs(quills): teach quillkit's current verbs and the per-field example
+
 ## v0.142.0 - 2026-11-29
 
 Upgrade path: [0.141 → 0.142](docs/migrations/0.141-to-0.142.md). An unquoted
