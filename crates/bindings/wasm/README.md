@@ -341,7 +341,7 @@ present-null `null`. A read never coerces a scalar (`qty: "3"` reads `"3"`);
 
 ### `engine.render(quill, parsed, opts?, today?)` vs. `engine.open(quill, parsed, today?)`
 
-Use **`engine.render`** for one-shot exports (PDF/SVG/PNG): compiles, emits
+Use **`engine.render`** for one-shot exports (PDF/SVG/PNG/DOCX): compiles, emits
 artifacts, done. Use **`LiveSession`** (returned by `engine.open`) for
 reactive previews: the session is a persistent compiler. `paint` / `render` /
 `regions` / `fieldAt` read its current compile without recompiling, and `update(doc)`

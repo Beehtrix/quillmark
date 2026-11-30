@@ -1,6 +1,6 @@
 # Quillmark CLI
 
-`quillmark`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, or PNG.
+`quillmark`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, PNG, or Word.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
@@ -36,7 +36,7 @@ quillmark render my_quill document.md --stdout | lpr
 
 Each command and its options are in the [CLI reference](https://quillmark.dev/cli/reference/):
 
-- [`render`](https://quillmark.dev/cli/reference/#render): a document through a quill into PDF, SVG or PNG
+- [`render`](https://quillmark.dev/cli/reference/#render): a document through a quill into PDF, SVG, PNG or Word
 - [`check`](https://quillmark.dev/cli/reference/#check): a document's diagnostics, optionally as a CI gate
 - [`schema`](https://quillmark.dev/cli/reference/#schema): the quill's field schema, or the JSON Schema an LLM writes against
 - [`validate`](https://quillmark.dev/cli/reference/#validate): the quill itself, loaded and rendered
