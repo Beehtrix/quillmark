@@ -9,6 +9,25 @@ use word::render;
 const PAGE: &str = "#set page(width: 300pt, height: 300pt, margin: 30pt)\n";
 
 #[test]
+fn a_list_starts_at_its_first_items_number_and_one_out_of_sequence_is_printed() {
+    let w = render(&format!("{PAGE}7. seven\n+ eight\n"));
+    let numbering = w.xml("word/numbering.xml");
+    assert!(numbering.contains(r#"<w:start w:val="7"/>"#), "{numbering}");
+    assert_eq!(w.texts(), ["seven", "eight"]);
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+
+    let w = render(&format!("{PAGE}1. one\n5. five\n"));
+    let texts = w.texts();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("5.") && t.ends_with("five")),
+        "{texts:?}"
+    );
+    assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_list_number_word_cannot_count_is_printed_and_reported() {
     let w = render(&format!(
         "{PAGE}#enum(numbering: \"*\", [First], [Second])\n"

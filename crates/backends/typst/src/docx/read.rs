@@ -948,8 +948,18 @@ impl Reader<'_> {
             typst::foundations::Smart::Custom(n) => n,
             typst::foundations::Smart::Auto => 1,
         };
+        let numbers: Vec<Option<u64>> = list
+            .children
+            .iter()
+            .map(|item| item.number.get(styles).custom())
+            .collect();
+        let start = numbers.first().copied().flatten().unwrap_or(start);
+        let counted = numbers
+            .iter()
+            .zip(start..)
+            .all(|(n, at)| n.is_none_or(|n| n == at));
         let marker = match list.numbering.get_ref(styles) {
-            Numbering::Pattern(p) if !list.reversed.get(styles) => {
+            Numbering::Pattern(p) if counted && !list.reversed.get(styles) => {
                 let format = |sys: &dyn Fn() -> Option<&'static str>| match sys() {
                     Some("1") => Some(NumberFormat::Decimal),
                     Some("a") => Some(NumberFormat::LowerLetter),
