@@ -16,12 +16,12 @@ The quill here uses the `typst` backend, which draws each page from a Typst file
 npx quillkit@latest init my-quiver
 cd my-quiver
 npm install
-npx quillkit studio
+npx quillkit serve --open
 ```
 
-`init` writes a quiver holding one working quill, a letter. `studio` serves it and prints a local address. Open that address: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
+`init` writes a quiver holding one working quill, a letter. `serve` opens it in studio: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
 
-Keep studio running. When you save a file in the quiver, studio repacks it; reload the page to see the change.
+Keep it running. When you save a file in the quiver, studio repacks it and repaints the document you have open.
 
 [quillkit & studio](quillkit.md) covers the tool itself. This page is about the quill.
 
@@ -37,20 +37,20 @@ my-quiver/
     └── letter/
         └── 0.1.0/
             ├── Quill.yaml
-            ├── plate.typ
-            └── example.md
+            └── plate.typ
 ```
 
 - **`Quiver.yaml`** names the collection and describes it in one line.
-- **`package.json`** pins `quillkit`, `@quillmark/quiver` and `@quillmark/wasm`. `npm test` runs `quillkit test`, which renders every quill in the quiver and fails on any error or warning.
+- **`package.json`** pins `quillkit`, the one tool a quiver installs. `npm test` runs `quillkit check`, which renders every quill in the quiver and fails when one does not render.
 - **`.prettierignore`** keeps prettier out of `quills/` ([why](quillkit.md#prettier)). Keep this file if your project runs prettier.
 - **`quills/letter/0.1.0/`** is the quill. A quill lives at `quills/<name>/<version>/`, and both must match what its `Quill.yaml` declares.
 
-The quill itself is three files:
+The quill itself is two files:
 
 - **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
 - **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page. Each quill with the `typst` backend has a plate.
-- **`example.md`**: a sample document. Studio opens it, and `quillkit test` renders it.
+
+The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
 
 The next four steps read these files one idea at a time.
 
@@ -65,9 +65,10 @@ quill:
   version: 0.1.0
   backend: typst
   description: A one-page letter with a date, a subject line and optional P.S. notes
+  license: CC0-1.0
 ```
 
-`name`, `version`, `backend` and `description` are all required, and `name` is `snake_case`. The first line points an editor at the [schema of `Quill.yaml`](quill-yaml-reference.md#editor-support), so it completes keys and flags a typo as you type. The `schema:` block declares what a document holds. `main` is the document itself, and under `main.fields` are its fields. The first two are plain text:
+`name`, `version`, `backend` and `description` are all required, and `name` is `snake_case`. `license` names the terms the quill is shared under; `init` writes `CC0-1.0` until you name your own. The first line points an editor at the [schema of `Quill.yaml`](quill-yaml-reference.md#editor-support), so it completes keys and flags a typo as you type. The `schema:` block declares what a document holds. `main` is the document itself, and under `main.fields` are its fields. The first two are plain text:
 
 ```yaml
 schema:
@@ -76,11 +77,15 @@ schema:
     fields:
       sender:
         type: text
+        example: Ada Lovelace
         description: Your name, as it appears in the letterhead and the signature.
       recipient:
         type: text
+        example: Mr. Babbage
         description: Who the letter is addressed to.
 ```
+
+`description` is the help an author reads under the field. `example` is a made-up value that shows the field filled in: studio opens on it, and nobody's document keeps it.
 
 `plate.typ` prints them:
 
@@ -110,6 +115,7 @@ To pick between `text`, `richtext` and `enum`, see [Picking a text type](#pickin
     date:
       type: date
       default: today
+      example: 1843-07-02
       description: YYYY-MM-DD, or today to date the letter when it is rendered.
 ```
 
@@ -128,6 +134,7 @@ To pick between `text`, `richtext` and `enum`, see [Picking a text type](#pickin
       type: enum
       values: [sincerely, regards, thanks]
       default: sincerely
+      example: regards
       description: The word before your signature.
 ```
 
@@ -155,9 +162,12 @@ schema:
   postscript:
     title: P.S.
     description: A short note after the signature.
+    body:
+      example: |
+        The diagrams follow by the evening post.
 ```
 
-In a document, each card is its own `~~~` block naming its kind, followed by its own Markdown body. From `example.md`:
+In a document, each card is its own `~~~` block naming its kind, followed by its own Markdown body. Studio's **Edit source** view shows the example document's:
 
 ```markdown
 ~~~
@@ -186,6 +196,7 @@ Now change the quill. Add a title to print under the signature. In `Quill.yaml`,
       signer_title:
         type: text
         default: ""
+        example: Translator
         description: Your title, printed under your name. Leave blank for none.
 ```
 
@@ -195,11 +206,7 @@ At the end of the signature in `plate.typ`, after `#qm.ink(qm.data, "sender")`:
 #if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
 ```
 
-Save both files and reload studio. The form has a new field, and what you type in it prints under the signature. Add a value to `example.md`, between its `~~~` lines, so the sample shows it too:
-
-```yaml
-signer_title: Translator
-```
+Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
 
 Then run the gate:
 
@@ -207,18 +214,25 @@ Then run the gate:
 npm test
 ```
 
-`quillkit test` renders the quill's starter document and its `example.md`, and fails on any error or warning, such as a value `example.md` gives a field the quill does not declare.
+`quillkit check` renders the quill's blank document and its example document. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
 
-## 8. The CLI
+## 8. Render to a file
 
-The `quillmark` CLI renders a quill straight to a file and inspects it, which suits scripts and CI. [Install it](../cli/reference.md#installation), then from the quiver's root:
+`quillkit render` writes a quill's page to a file with no browser, which suits scripts:
 
 ```sh
-quillmark render quills/letter/0.1.0 quills/letter/0.1.0/example.md -o letter.pdf
-quillmark check --strict --regions quills/letter/0.1.0 quills/letter/0.1.0/example.md
+npx quillkit render letter               # the example document, as a PDF
+npx quillkit render letter --seed --png  # the blank document, one PNG per page
 ```
 
-`check --regions` lists each field the example fills that no click on the page can reach: a field the plate never prints, or prints without `qm.ink` or `qm.region`. See the [CLI Reference](../cli/reference.md).
+The `quillmark` CLI inspects a quill and checks documents against it, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md`, then from the quiver's root:
+
+```sh
+quillmark render quills/letter/0.1.0 draft.md -o letter.pdf
+quillmark check --strict --regions quills/letter/0.1.0 draft.md
+```
+
+`check --regions` lists each field the document fills that no click on the page can reach: a field the plate never prints, or prints without `qm.ink` or `qm.region`. See the [CLI Reference](../cli/reference.md).
 
 ## Picking a text type
 
