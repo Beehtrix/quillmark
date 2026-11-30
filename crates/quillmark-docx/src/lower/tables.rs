@@ -9,7 +9,6 @@ use crate::model::{
 
 use super::paragraph::style_of;
 use super::space::{self, Entry, Rows, line_props};
-use super::styles::style_id;
 use super::{Ctx, Lower, hex, spacer, tw};
 
 /// The height of the paragraph that closes a table cell ending in a table,
@@ -231,9 +230,7 @@ impl<'a> Lower<'a> {
             tabs.dedup_by_key(|t| t.pos);
             props.tabs = tabs;
             if let Some((name, next)) = role.clone() {
-                let id = style_id(&name);
-                self.roles.entry(id.clone()).or_insert((name, next));
-                props.style = Some(id);
+                props.style = Some(self.role_style(&name, next.as_deref()));
             }
             let last_line = self
                 .cell_paragraphs(last)

@@ -38,6 +38,7 @@ use crate::notice::{Code, Tally};
 use lists::Scheme;
 use sections::{Pages, fill_inherited};
 use space::{Entry, Hold, Placed, Prev, Strides, drop_opening_break};
+use styles::StyleNames;
 use tables::tabbed_hint;
 
 fn tw(pt: f64) -> Twips {
@@ -125,6 +126,7 @@ impl<'a> Lower<'a> {
             counters: HashMap::new(),
             extra_styles: Vec::new(),
             roles: BTreeMap::new(),
+            style_names: StyleNames::default(),
             alt_names: doc
                 .pages
                 .iter()
@@ -204,8 +206,10 @@ struct Lower<'a> {
     counters: HashMap<u32, [u64; 9]>,
     /// The level styles of each scheme.
     extra_styles: Vec<Style>,
-    /// Role style id to its name and the role after it.
-    roles: BTreeMap<String, (String, Option<String>)>,
+    /// The style id of each role a paragraph takes, to the style id of the
+    /// role after it.
+    roles: BTreeMap<String, Option<String>>,
+    style_names: StyleNames,
     /// The Word face a family with no metric clone is named as, from the
     /// quill's `font` hint, keyed by the family in lower case.
     alt_names: BTreeMap<String, String>,

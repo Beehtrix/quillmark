@@ -12,7 +12,6 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{Entry, line_props};
-use super::styles::style_id;
 use super::{Ctx, Lower, hex, tw};
 use std::collections::BTreeMap;
 
@@ -372,7 +371,7 @@ impl<'a> Lower<'a> {
                 }
             }
             let indent = self.level_indent(scheme, l, at);
-            props.style = Some(format!("{}{}", style_id(&self.schemes[scheme].name), l + 1));
+            props.style = Some(format!("{}{}", self.schemes[scheme].style, l + 1));
             props.numbering = (!first).then_some(NumRef {
                 level: l as u8,
                 num,
@@ -380,9 +379,7 @@ impl<'a> Lower<'a> {
             props.indent = ((at - indent).abs() > 0.72).then(|| first_line(at));
         } else if props.style.is_none() {
             if let Some((name, next)) = self.role_of(n) {
-                let id = style_id(&name);
-                self.roles.entry(id.clone()).or_insert((name, next));
-                props.style = Some(id);
+                props.style = Some(self.role_style(&name, next.as_deref()));
             }
         }
         let (mut content, stops) = self.runs(n, &lines, ctx);

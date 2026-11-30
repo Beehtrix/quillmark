@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::layout::ItemKind;
 use crate::model::{Block, ParProps, RunProps, Spacing, Style, Styles};
@@ -6,20 +6,103 @@ use crate::model::{Block, ParProps, RunProps, Spacing, Style, Styles};
 use super::Lower;
 use super::paragraph::word_font;
 
-/// A role's or a scheme's level's style id: its name without spaces or
-/// punctuation.
-pub(super) fn style_id(name: &str) -> String {
+fn style_id(name: &str) -> String {
     let id: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if id.is_empty() { "Role".into() } else { id }
 }
 
+/// The style ids and names a document's styles take. Word matches both
+/// without regard to case and keeps one style per id and per name, so a
+/// role or a scheme whose name would clash with a style already taken,
+/// Word's own included, takes a counter.
+pub(super) struct StyleNames {
+    ids: HashSet<String>,
+    names: HashSet<String>,
+    roles: HashMap<String, String>,
+    /// Role style id to its name.
+    pub(super) role_names: BTreeMap<String, String>,
+}
+
+impl Default for StyleNames {
+    fn default() -> Self {
+        let mut ids: HashSet<String> = ["normal", "caption", "quote"].map(String::from).into();
+        let mut names = ids.clone();
+        for l in 1..=9 {
+            ids.extend([
+                format!("heading{l}"),
+                format!("unlistedheading{l}"),
+                format!("toc{l}"),
+            ]);
+            names.extend([
+                format!("heading {l}"),
+                format!("unlisted heading {l}"),
+                format!("toc {l}"),
+            ]);
+        }
+        StyleNames {
+            ids,
+            names,
+            roles: HashMap::new(),
+            role_names: BTreeMap::new(),
+        }
+    }
+}
+
+/// The first of `base`, `base2`, `base3`, ... none of whose `each` is
+/// taken, taking them.
+fn take(taken: &mut HashSet<String>, base: &str, each: impl Fn(&str) -> Vec<String>) -> String {
+    let mut candidate = base.to_string();
+    let mut n = 2;
+    while each(&candidate)
+        .iter()
+        .any(|v| taken.contains(&v.to_lowercase()))
+    {
+        candidate = format!("{base}{n}");
+        n += 1;
+    }
+    taken.extend(each(&candidate).iter().map(|v| v.to_lowercase()));
+    candidate
+}
+
+impl StyleNames {
+    /// The style id of the role `name`, taken on its first use.
+    pub(super) fn role(&mut self, name: &str) -> String {
+        if let Some(id) = self.roles.get(name) {
+            return id.clone();
+        }
+        let id = take(&mut self.ids, &style_id(name), |c| vec![c.to_string()]);
+        let display = take(&mut self.names, name, |c| vec![c.to_string()]);
+        self.roles.insert(name.to_string(), id.clone());
+        self.role_names.insert(id.clone(), display);
+        id
+    }
+
+    /// The stems of a scheme's level style ids and names, which append the
+    /// level from 1 to 9.
+    pub(super) fn scheme(&mut self, name: &str) -> (String, String) {
+        let levels = |c: &str, sep: &str| (1..=9).map(|l| format!("{c}{sep}{l}")).collect();
+        let id = take(&mut self.ids, &style_id(name), |c| levels(c, ""));
+        let display = take(&mut self.names, name, |c| levels(c, " "));
+        (id, display)
+    }
+}
+
 impl<'a> Lower<'a> {
+    /// The style id of the role `name`, which a paragraph of it takes.
+    pub(super) fn role_style(&mut self, name: &str, next: Option<&str>) -> String {
+        let id = self.style_names.role(name);
+        let next = next.map(|n| self.style_names.role(n));
+        self.roles.entry(id.clone()).or_insert(next);
+        id
+    }
+
     /// One style per role holding what every paragraph of the role shares,
     /// over two or more paragraphs and leaving out the first one's space
     /// before and every keep; what a style holds leaves the paragraphs.
     pub(super) fn role_styles(&self, bodies: &mut [Vec<Block>]) -> Vec<Style> {
         let mut out = Vec::new();
-        for (id, (name, next)) in &self.roles {
+        for (id, next) in &self.roles {
+            let name = &self.style_names.role_names[id];
             let mut pars: Vec<&mut ParProps> = bodies
                 .iter_mut()
                 .flatten()
@@ -82,30 +165,21 @@ impl<'a> Lower<'a> {
             }
             out.push(Style {
                 based_on: Some("Normal".into()),
-                next: Some(
-                    next.as_deref()
-                        .map(style_id)
-                        .unwrap_or_else(|| "Normal".into()),
-                ),
+                next: Some(next.clone().unwrap_or_else(|| "Normal".into())),
                 quick: true,
                 par,
                 ..Style::paragraph(id.clone(), name.clone(), false)
             });
         }
-        let unused: BTreeMap<String, &String> = self
-            .roles
-            .values()
-            .filter_map(|(_, next)| next.as_ref())
-            .map(|n| (style_id(n), n))
-            .filter(|(id, _)| !self.roles.contains_key(id))
-            .collect();
-        for (id, name) in unused {
-            out.push(Style {
-                based_on: Some("Normal".into()),
-                next: Some(id.clone()),
-                quick: true,
-                ..Style::paragraph(id, name.clone(), false)
-            });
+        for (id, name) in &self.style_names.role_names {
+            if !self.roles.contains_key(id) {
+                out.push(Style {
+                    based_on: Some("Normal".into()),
+                    next: Some(id.clone()),
+                    quick: true,
+                    ..Style::paragraph(id.clone(), name.clone(), false)
+                });
+            }
         }
         out
     }
