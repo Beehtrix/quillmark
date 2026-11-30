@@ -246,8 +246,10 @@ jobs:
           exit $status
 
   # `--no-verify` builds nothing, so no dependency code runs beside the token.
+  # A crates.io version is permanent, so the crates wait on the npm and PyPI
+  # builds' tests: a failure in either then publishes nothing anywhere.
   publish-crates:
-    needs: [prepare, verify-crates]
+    needs: [prepare, verify-crates, test-wasm, test-python]
     runs-on: ubuntu-latest
     environment: publish
     permissions:
