@@ -1,3 +1,7 @@
+---
+description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
+---
+
 # Operations
 
 Quillmark bounds what it ingests and not what it renders. That asymmetry is the thing to plan around; the rest of this page is what a long-lived process holds and what crosses threads.

@@ -1,3 +1,7 @@
+---
+description: "Quillmark reports every parse, validation, quill and render failure as a Diagnostic with a namespaced code, severity and document path. Route on the code."
+---
+
 # Error Handling
 
 Every failure (parse, validation, quill config, backend compile) travels as a **`Diagnostic`**, and each binding raises a single error type that always carries a non-empty `diagnostics` list. Consumers route on a diagnostic's namespaced `code`, never on an exception subclass.

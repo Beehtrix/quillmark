@@ -1,3 +1,7 @@
+---
+description: "quillkit keeps a quiver of Quillmark quills as an npm project, and studio shows a quill's form beside its rendered page while you edit."
+---
+
 # quillkit & studio
 
 `quillkit` is the tool for writing quills. It keeps a **quiver**, a collection of quills kept as an npm project, and it serves **studio**, a browser page that puts a quill's form beside its rendered page.
