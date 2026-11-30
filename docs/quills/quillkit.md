@@ -1,5 +1,5 @@
 ---
-description: "quillkit keeps a quiver of quillmark quills as an npm project, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs."
+description: "quillkit keeps a quiver of Quillmark quills as an npm project, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs."
 ---
 
 # quillkit & studio
@@ -60,7 +60,7 @@ Prettier rewrites a card's `~~~` fence as a backtick fence, and a backtick fence
 quills/
 ```
 
-Add the same line to an existing project that runs prettier, along with any other directory holding quillmark documents.
+Add the same line to an existing project that runs prettier, along with any other directory holding Quillmark documents.
 
 ## Build a quill with Claude Code
 

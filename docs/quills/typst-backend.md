@@ -1,5 +1,5 @@
 ---
-description: "Typeset PDF, SVG, PNG and Word documents from Markdown with Typst: how quillmark injects document fields into a Typst plate and compiles it."
+description: "Typeset PDF, SVG, PNG and Word documents from Markdown with Typst: how Quillmark injects document fields into a Typst plate and compiles it."
 ---
 
 # Typst Backend
@@ -228,7 +228,7 @@ plate does. Its prints keep their click targets under the rules a plate's do
 
 ## Typst Packages
 
-quillmark never downloads a package. A plate imports only packages the quill
+Quillmark never downloads a package. A plate imports only packages the quill
 vendors under `packages/`, one directory each, and an `#import` of any other
 fails the render with `typst::file_not_found`.
 
@@ -392,7 +392,7 @@ Inside `#box`, `#table`, `#figure`, `#footnote`, `#move` and `#pad` a widget fol
 #qm.form-field("approver", type: "signature", height: 50pt)
 ```
 
-The widget is unsigned. quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
+The widget is unsigned. Quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
 
 ### Binding to a schema field
 
@@ -500,16 +500,16 @@ A quill states what its frames cannot show with `qm.hints`. A hint emits only la
 | `keep()` | nothing; it ends a paragraph | no page break between that paragraph and the one after |
 | `font(family, alt: ..)` | nothing; once per face | for a family with no metric-compatible Word face, `alt` as the face its text names, with `family` as the font's alternate name; a family with one keeps it |
 
-A quill package that must stay publishable without quillmark vendors `crates/backends/typst/src/hints.typ` from the quillmark repository unchanged.
+A quill package that must stay publishable without Quillmark vendors `crates/backends/typst/src/hints.typ` from the Quillmark repository unchanged.
 
 ## Iterating on a Plate
 
-The plate imports a helper quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. [`quillmark workspace`](../cli/reference.md#workspace) writes that helper for one document, beside the quill's packages and fonts, and prints the `typst watch` command that compiles the plate from them. Edits to the plate recompile on save.
+The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. [`quillmark workspace`](../cli/reference.md#workspace) writes that helper for one document, beside the quill's packages and fonts, and prints the `typst watch` command that compiles the plate from them. Edits to the plate recompile on save.
 
 Typst reads more of the quill than a render does: any file under `--root`, a
 vendored package's files by their paths, and a package the quill does not
 vendor, and draws an equation only in a math font the quill ships, the
-embedded one being quillmark's alone. A plate that compiles here can still fail
+embedded one being Quillmark's alone. A plate that compiles here can still fail
 to render; the
 [CLI reference](../cli/reference.md#workspace) lists what each one loads. The
 command also runs the installed `typst`, whose release can differ from the one

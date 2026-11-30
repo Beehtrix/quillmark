@@ -1,10 +1,10 @@
 ---
-description: "What quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, and when it is the wrong tool."
+description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, and when it is the wrong tool."
 ---
 
-# Why quillmark
+# Why Quillmark
 
-quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The format is built once, as a quill. Every document after that is its content alone.
+Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The format is built once, as a quill. Every document after that is its content alone.
 
 ## What you get
 
@@ -19,7 +19,7 @@ quillmark is for documents with a set format and many writers: memos, letters, i
 
 | Instead of | The difference |
 |---|---|
-| A Typst template alone | quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, an editor, and documents a writer fills in without knowing Typst. |
+| A Typst template alone | Quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, an editor, and documents a writer fills in without knowing Typst. |
 | A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A quill still exports a Word file for someone who has to keep editing there. |
 | HTML to PDF | Pages are typeset, with real page breaks, footnotes and tagged PDF, and there is no browser to run. |
 | A PDF library | Layout lives in a template and content in a document, where a PDF library puts both in code. |
@@ -27,6 +27,6 @@ quillmark is for documents with a set format and many writers: memos, letters, i
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- quillmark is pre-1.0. Any release can change `Quill.yaml`, the Markdown or an API, and each breaking release ships a migration guide.
+- Quillmark is pre-1.0. Any release can change `Quill.yaml`, the Markdown or an API, and each breaking release ships a migration guide.
 
 [Quickstart](quickstart.md) renders a first PDF in a few minutes.

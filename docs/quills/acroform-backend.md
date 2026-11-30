@@ -1,5 +1,5 @@
 ---
-description: "Fill existing PDF forms from Markdown with quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
+description: "Fill existing PDF forms from Markdown with Quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
 ---
 
 # PDF Form Backend (acroform)
@@ -29,7 +29,7 @@ The background's cross-reference data is a classic `xref` table. One held in a c
 A tagged background stays tagged: each widget joins its structure tree as a `Form` element. A tree in a shape the stamp leaves as written, a `/ParentTree` of `/Kids`, or a `/K` array held in an object of its own where the widgets would join it, keeps the widgets out of it, and the PDF render warns `pdf::widgets_untagged`.
 
 !!! note "Where the assets come from"
-    quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+    Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
 
 ## `Quill.yaml`
 
@@ -161,7 +161,7 @@ A bound field carries no `type`, `options` or `multiline`: `FullName` is a text 
 | `page` | yes | 0-based page index into `form.pdf`. |
 | `rect` | yes | `{x, y, w, h}` in **PDF points** (1/72"), **top-left origin**, page-relative (see below). A box with no width or height, or wholly off its page, is a load error (`acroform::invalid_field_rect`). |
 | `tooltip` | no | Overrides the widget's `/TU`. When omitted, the field inherits the schema field's `description`. |
-| `option` | no | One value of an `enum` field. The widget is a radio button whose on-state is named by that value, checked when the field holds it, and its `/TU` defaults to the field's description followed by the value. Bind one per value to lay out a printed group of boxes that answers one question: the boxes binding one field are one radio field, so a viewer keeps them exclusive, and a person cannot untick the answer once there are two or more. A variant container binds its discriminant, `classification.value`. A field that is not an `enum`, a value outside it, or the value `Off`, the name a PDF gives every button's off-state, is a load error (`acroform::invalid_option`). `option` is `quillmark/form@0.3.0` vocabulary: quillmark before 0.127 ignores it and draws a dropdown in the box, so a quill using it declares `requires: ">=0.127"`. |
+| `option` | no | One value of an `enum` field. The widget is a radio button whose on-state is named by that value, checked when the field holds it, and its `/TU` defaults to the field's description followed by the value. Bind one per value to lay out a printed group of boxes that answers one question: the boxes binding one field are one radio field, so a viewer keeps them exclusive, and a person cannot untick the answer once there are two or more. A variant container binds its discriminant, `classification.value`. A field that is not an `enum`, a value outside it, or the value `Off`, the name a PDF gives every button's off-state, is a load error (`acroform::invalid_option`). `option` is `quillmark/form@0.3.0` vocabulary: Quillmark before 0.127 ignores it and draws a dropdown in the box, so a quill using it declares `requires: ">=0.127"`. |
 
 ### Unbound-widget keys (`widgets`)
 
@@ -242,7 +242,7 @@ An absolute index (`$cards.0.from`) is refused: the card at a position varies pe
 
 ## Signature fields
 
-A `type: signature` entry under `widgets` is an unsigned signature widget, which a reader that supports form signing presents as a place to sign. quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
+A `type: signature` entry under `widgets` is an unsigned signature widget, which a reader that supports form signing presents as a place to sign. Quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
 
 ## Output formats
 

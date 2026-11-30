@@ -1,10 +1,10 @@
 ---
-description: "How quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
+description: "How Quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
 ---
 
 # Concepts
 
-quillmark keeps three things apart. A **quill** declares the fields a document has and lays out its pages. A **document** is Markdown that fills those fields in. The **engine** renders one through the other into PDF, SVG, PNG or Word.
+Quillmark keeps three things apart. A **quill** declares the fields a document has and lays out its pages. A **document** is Markdown that fills those fields in. The **engine** renders one through the other into PDF, SVG, PNG or Word.
 
 ## A quill
 
@@ -34,7 +34,7 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 
 ## A render
 
-1. **Parse.** quillmark reads the cards and checks each value against the quill's schema. A field the document leaves out takes its default, else its blank, so a half-written document still renders.
+1. **Parse.** Quillmark reads the cards and checks each value against the quill's schema. A field the document leaves out takes its default, else its blank, so a half-written document still renders.
 2. **Compile.** The backend lays the pages out from the quill's layout and the document's data.
 
 | Backend | Reads | Produces |
