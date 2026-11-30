@@ -106,6 +106,8 @@ impl<'a> Lower<'a> {
             numbering: Default::default(),
             footnotes: Vec::new(),
             notes: HashMap::new(),
+            in_note: 0,
+            stranded: Vec::new(),
             media: Vec::new(),
             media_of: HashMap::new(),
             z: 0,
@@ -169,6 +171,11 @@ struct Lower<'a> {
     numbering: crate::model::Numbering,
     footnotes: Vec<Footnote>,
     notes: HashMap<NodeId, usize>,
+    /// The footnote bodies being lowered around the current node.
+    in_note: u32,
+    /// Notes whose mark sits outside the body, where Word holds no footnote
+    /// reference, in the order their marks are met.
+    stranded: Vec<NodeId>,
     media: Vec<Media>,
     media_of: HashMap<usize, usize>,
     z: u32,
@@ -278,13 +285,17 @@ impl<'a> Lower<'a> {
         let mut footers = Vec::new();
         let mut had = [[false; 2]; 2];
         let mut prev_number: Option<u64> = None;
-        for ((pages, body), &start) in groups.iter().zip(bodies).zip(starts) {
+        for ((pages, mut body), &start) in groups.iter().zip(bodies).zip(starts) {
             let Some(first) = pages.first().map(|&p| &doc.pages[p]) else {
                 continue;
             };
             let s = first.setup;
             let (mut header, mut footer, title_page) =
                 self.chrome(pages, &mut headers, &mut footers);
+            for note in self.stranded_on(pages) {
+                let number = RunContent::Text(self.note_number(note));
+                body.extend(self.note_blocks(note, number));
+            }
             let [had_header, had_footer] = &mut had;
             fill_inherited(&mut header, had_header, &mut headers);
             fill_inherited(&mut footer, had_footer, &mut footers);
@@ -625,6 +636,71 @@ impl<'a> Lower<'a> {
         self.footnotes.push(Footnote {
             body: Blocks::default(),
         });
+        let blocks = self.note_blocks(note, RunContent::FootnoteMark);
+        self.footnotes[i].body = Blocks::from_blocks(blocks);
+        i
+    }
+
+    /// Whether a footnote reference may stand where the walk is: only the
+    /// body holds one.
+    fn in_body(&self) -> bool {
+        self.boxed == 0 && self.in_note == 0
+    }
+
+    /// The number a footnote's mark prints: its entry's label, or for a note
+    /// Typst sets no entry for, its place among the document's notes.
+    fn note_number(&self, note: NodeId) -> String {
+        let label = self.doc.nodes[note].children.iter().find_map(|c| match c {
+            Child::Node(m) if matches!(self.kind(*m), NodeKind::ListLabel) => Some(*m),
+            _ => None,
+        });
+        match label.map(|m| self.text_of(m)) {
+            Some(text) if !text.trim().is_empty() => text.trim().to_string(),
+            _ => (0..=note)
+                .filter(|&n| matches!(self.kind(n), NodeKind::Footnote))
+                .count()
+                .to_string(),
+        }
+    }
+
+    /// A mark outside the body: its number as printed, with its note held
+    /// until the footnote or section that takes the note's text.
+    fn stranded_mark(&mut self, note: NodeId) -> Run {
+        if !self.stranded.contains(&note) {
+            self.stranded.push(note);
+            let code = if self.in_note > 0 {
+                Code::FootnoteNested
+            } else {
+                Code::FootnoteBoxed
+            };
+            self.tally.count(code, "", 1);
+        }
+        Run {
+            props: RunProps {
+                vert: Some(VertAlign::Superscript),
+                ..RunProps::default()
+            },
+            content: vec![RunContent::Text(self.note_number(note))],
+        }
+    }
+
+    /// The notes left stranded by marks outside the body whose text Typst
+    /// sets on one of `pages`.
+    fn stranded_on(&mut self, pages: &[usize]) -> Vec<NodeId> {
+        let (on, rest) = std::mem::take(&mut self.stranded)
+            .into_iter()
+            .partition(|&n| {
+                self.first_page(n)
+                    .is_some_and(|p| pages.contains(&(p as usize)))
+            });
+        self.stranded = rest;
+        on
+    }
+
+    /// A footnote's paragraphs, the first opening with `mark`, then those of
+    /// each note marked inside it, each opening with its number.
+    fn note_blocks(&mut self, note: NodeId, mark: RunContent) -> Vec<Block> {
+        let held = self.stranded.len();
         let page = self.first_page(note).unwrap_or(0) as usize;
         let left = self
             .doc
@@ -642,7 +718,10 @@ impl<'a> Lower<'a> {
         let indent = number
             .and_then(|m| self.doc.nodes[m].frames.first())
             .map(|f| f.1.x0 - left);
-        let (mut blocks, _) = space::nested(self.children(note, &ctx), None);
+        self.in_note += 1;
+        let entries = self.children(note, &ctx);
+        self.in_note -= 1;
+        let (mut blocks, _) = space::nested(entries, None);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {
@@ -662,7 +741,7 @@ impl<'a> Lower<'a> {
                         vert: Some(VertAlign::Superscript),
                         ..RunProps::default()
                     },
-                    content: vec![RunContent::FootnoteMark],
+                    content: vec![mark],
                 }),
             );
             p.content.insert(
@@ -673,7 +752,10 @@ impl<'a> Lower<'a> {
                 }),
             );
         }
-        self.footnotes[i].body = Blocks::from_blocks(blocks);
-        i
+        for inner in self.stranded.split_off(held) {
+            let number = RunContent::Text(self.note_number(inner));
+            blocks.extend(self.note_blocks(inner, number));
+        }
+        blocks
     }
 }

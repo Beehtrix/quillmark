@@ -667,6 +667,9 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
+                    ItemKind::Mark(PointHint::FootnoteRef { note }) if !self.in_body() => {
+                        out.push((None, Inline::Run(self.stranded_mark(*note))));
+                    }
                     ItemKind::Mark(PointHint::FootnoteRef { note }) => {
                         let index = self.footnote(*note);
                         out.push((

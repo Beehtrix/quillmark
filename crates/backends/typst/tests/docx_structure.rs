@@ -537,6 +537,77 @@ fn a_table_with_no_cells_writes_no_table() {
     assert_eq!(w.texts(), ["Before.", "After."]);
 }
 
+/// The footnote references of every part that stand outside the main
+/// story: in another part, or in a text box of the body.
+fn stray_references(w: &word::Word) -> usize {
+    w.parts
+        .iter()
+        .filter(|(name, _)| name.ends_with(".xml"))
+        .map(|(name, bytes)| {
+            let xml = String::from_utf8_lossy(bytes);
+            let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+            doc.descendants()
+                .filter(|n| n.tag_name().name() == "footnoteReference")
+                .filter(|n| {
+                    name != "word/document.xml"
+                        || n.ancestors().any(|a| a.tag_name().name() == "txbxContent")
+                })
+                .count()
+        })
+        .sum()
+}
+
+#[test]
+fn a_footnote_marked_in_a_placed_box_keeps_its_number_and_ends_the_section() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + right, box(width: 4cm)[Boxed#footnote[Boxed note.]])\n"
+    ));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let boxed = w.body_drawings();
+    assert!(boxed.iter().any(|(_, d)| d.text == "Boxed1"), "{boxed:?}");
+    let note = w.par("1 Boxed note.");
+    assert_eq!(note.runs[0].vert.as_deref(), Some("superscript"));
+    assert_eq!(w.texts().last().map(String::as_str), Some("1 Boxed note."));
+}
+
+#[test]
+fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
+    let w = render(&format!(
+        "{PAGE}#set page(header: [Head#footnote[Header note.]])\nBody#footnote[Body note.].\n"
+    ));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    let header = &w.sections()[0].headers[0].1;
+    let lines: Vec<String> = w
+        .part_paragraphs(header)
+        .into_iter()
+        .flat_map(|p| p.drawings)
+        .flat_map(|d| d.lines)
+        .collect();
+    assert_eq!(lines, ["Head1"]);
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
+}
+
+#[test]
+fn a_footnote_marked_in_a_footnote_keeps_its_number_and_follows_the_note() {
+    let w = render(&format!("{PAGE}Body#footnote[Outer#footnote[Inner.]].\n"));
+    assert_eq!(stray_references(&w), 0);
+    assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<w:footnoteReference").count(), 1);
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    let notes: Vec<&str> = notes
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(notes, ["Outer2", "2 Inner."]);
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
