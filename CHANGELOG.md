@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.142.1 - 2026-11-30
+
+In WASM, a build that traps (`runtime::backend_trapped`) stays trapped: every later `render`, `open` or `fontFaces` on it, and every `update`, `render` or `paint` of a session over it, rejects with the same trap without running, from any `Engine`. A host that calls the engine from more than one place no longer compiles on a broken build because another caller caught the trap. quillmark.dev is rebuilt on Starlight, cut to twenty pages, with a Why Quillmark page, the JavaScript package pages, and the new Quillmark mark.
+
+- feat(wasm): latch a trapped build so every later call rejects with its trap (#2577)
+- docs: rebuild quillmark.dev on Starlight, with a designed front page, the JavaScript package pages and per-page share cards (#2567, #2568, #2569, #2570, #2576)
+- docs: cut the site to twenty pages, trim the backend and Quill.yaml references, and add Why Quillmark (#2574)
+- docs: follow quillkit 0.30.0 and @quillmark/svelte 0.45.0, and teach quillkit's current verbs and the per-field example (#2571)
+- docs: the Quillmark mark as the site's logo, favicon and share card, and at the top of the README (#2565, #2566)
+- docs: cross-link quillmark.dev, birdorbs.com and GitHub (#2573)
+- docs(migrations): a text field prints a plain +phone, exponent or -0 as the number (#2561)
+
 ## v0.142.0 - 2026-11-29
 
 Upgrade path: [0.141 → 0.142](docs/migrations/0.141-to-0.142.md). An unquoted
