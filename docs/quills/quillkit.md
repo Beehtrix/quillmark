@@ -10,7 +10,7 @@ quillkit is the authoring loop. The `quillmark` [CLI](../cli/reference.md) is fo
 npx quillkit@latest init my-quiver
 cd my-quiver
 npm install
-npx quillkit studio
+npx quillkit serve --open
 ```
 
 `init` writes a quiver holding one starter quill. [Creating Quills](creating-quills.md) walks through each file it writes. quillkit needs Node.js 22 or later.
@@ -19,24 +19,34 @@ npx quillkit studio
 
 ## The verbs
 
-| Verb              | What it does                                                         |
-| ----------------- | -------------------------------------------------------------------- |
-| `quillkit init`   | write a new quiver holding one starter quill                         |
-| `quillkit test`   | render every quill's starter document and `example.md`, and fail on any error or warning |
-| `quillkit studio` | serve studio over the quiver, and repack it whenever a file is saved |
-| `quillkit build`  | pack the quiver into files a browser can load                        |
-| `quillkit site`   | write a deployable site: studio plus the packed quiver               |
+| Verb                      | What it does                                                               |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `quillkit init [<dir>]`   | write a new quiver holding one starter quill                               |
+| `quillkit check`          | render every quill's blank document and its example, and fail on an error  |
+| `quillkit render <quill>` | render one quill's document to a PDF, a Word file or PNGs, with no browser |
+| `quillkit serve [target]` | serve the target over the quiver, and repack it whenever a file is saved   |
+| `quillkit build [target]` | write the target's deployable files into `dist/`                           |
+| `quillkit preview`        | serve the build in `dist/` the way a static host will                      |
+
+A target is `studio`, where you judge the quills, or `app`, the form the people filling your documents in use. `studio` is the target when none is named.
 
 ## The loop
 
-1. Run `npx quillkit studio` and open the address it prints.
-2. Edit `Quill.yaml`, `plate.typ` or `example.md`, and save.
-3. Reload studio. The quill you were on reopens with the change.
-4. Run `npm test` before you commit, and in CI.
+1. Run `npx quillkit serve --open`. Studio opens on the quiver.
+2. Edit `Quill.yaml` or `plate.typ`, and save. Studio repacks and repaints the document you have open.
+3. Run `npm test` before you commit, and in CI.
 
-Studio is for looking: how the form reads, how the page looks, and where a click on the page lands. It shows errors but fails nothing. `quillkit test` is the check that passes or fails, and CI should run it.
+Studio is for looking: how the form reads, how the page looks, and where a click on the page lands. It shows errors but fails nothing. `quillkit check` is the check that passes or fails, and CI should run it.
 
-Studio can download the page as a PDF, and its **Edit source** view shows the document's Markdown, so a document drafted in studio can be saved straight into `example.md`.
+Studio opens each quill on its example document: the quill filled in with every field's [`example:`](quill-yaml-reference.md#example). Its **Examples** switch shows the blank document a new author starts from instead. It can download the page as a PDF, and its **Edit source** view shows the document's Markdown.
+
+`quillkit render` is the same look without a browser, for a script:
+
+```sh
+npx quillkit render letter --png         # the example, one PNG per page
+npx quillkit render letter --seed --png  # the blank document
+npx quillkit render letter draft.md      # a document of your own, as a PDF
+```
 
 ## Prettier
 
@@ -50,4 +60,4 @@ Add the same line to an existing project that runs prettier, along with any othe
 
 ## More
 
-[quillkit's README](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#readme) covers every flag, gating starter templates with `--templates`, and deploying a site to Vercel, Netlify or GitHub Pages.
+[quillkit's README](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#readme) covers every flag, the app and how to brand it, and deploying to Vercel, Netlify or GitHub Pages.

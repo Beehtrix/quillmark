@@ -68,4 +68,4 @@ The starter document generated from a quill: the main card plus one card of each
 
 ## studio
 
-A browser page, served by `quillkit studio`, that shows a quill's form beside its rendered page and updates as you edit. See [quillkit & studio](../quills/quillkit.md).
+A browser page, served by `quillkit serve`, that shows a quill's form beside its rendered page and updates as you edit. See [quillkit & studio](../quills/quillkit.md).
