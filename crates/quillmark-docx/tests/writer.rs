@@ -648,7 +648,11 @@ fn a_spanning_field_opens_in_its_first_entry_and_closes_in_its_last() {
             let p = n.ancestors().find(|a| local(*a) == "p").unwrap();
             let text: String = p
                 .descendants()
-                .filter_map(|d| (local(d) == "t").then(|| d.text()).flatten())
+                .filter_map(|d| match local(d) {
+                    "t" => d.text(),
+                    "tab" if local(d.parent().unwrap()) == "r" => Some("\t"),
+                    _ => None,
+                })
                 .collect();
             (
                 text,
@@ -716,5 +720,33 @@ fn a_hyperlink_target_is_written_as_a_uri() {
     assert_eq!(
         targets,
         ["https://example.com/a%20b/%C3%A9?q=%3Cx%3E&r=%25zz%41#one%23two"]
+    );
+}
+
+#[test]
+fn a_tab_in_text_is_written_as_a_tab_and_no_text_holds_one() {
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks::from_paragraphs(vec![par("a\tb \t\tc")]),
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let text = Package::of(&doc).xml("word/document.xml");
+    let xml = roxmltree::Document::parse(&text).unwrap();
+    let r = xml.descendants().find(|n| local(*n) == "r").unwrap();
+    let content: Vec<String> = r
+        .children()
+        .filter(|c| c.is_element())
+        .map(|c| match c.text() {
+            Some(t) => t.to_string(),
+            None => local(c).to_string(),
+        })
+        .collect();
+    assert_eq!(content, ["a", "tab", "b ", "tab", "tab", "c"]);
+    let preserved = r.children().find(|c| c.text() == Some("b ")).unwrap();
+    assert_eq!(
+        preserved.attribute(("http://www.w3.org/XML/1998/namespace", "space")),
+        Some("preserve")
     );
 }

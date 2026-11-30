@@ -615,11 +615,19 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
     for c in &r.content {
         match c {
             RunContent::Text(t) => {
-                let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
-                if preserve {
-                    x.leaf("w:t", &[("xml:space", "preserve")], t);
-                } else {
-                    x.leaf("w:t", &[], t);
+                for (i, t) in t.split('\t').enumerate() {
+                    if i > 0 {
+                        x.empty("w:tab", &[]);
+                    }
+                    if t.is_empty() {
+                        continue;
+                    }
+                    let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
+                    if preserve {
+                        x.leaf("w:t", &[("xml:space", "preserve")], t);
+                    } else {
+                        x.leaf("w:t", &[], t);
+                    }
                 }
             }
             RunContent::Tab => x.empty("w:tab", &[]),
