@@ -965,9 +965,10 @@ impl Reader<'_> {
                 let counters: Option<Vec<(String, NumberFormat)>> = if list.full.get(styles) {
                     (0..=depth).map(piece).collect()
                 } else {
-                    let (_, f) = piece(depth)?;
-                    let prefix = p.pieces.first().map(|(s, _)| s.to_string());
-                    Some(vec![(prefix.unwrap_or_default(), f)])
+                    piece(depth).map(|(_, f)| {
+                        let prefix = p.pieces.first().map(|(s, _)| s.to_string());
+                        vec![(prefix.unwrap_or_default(), f)]
+                    })
                 };
                 match counters {
                     Some(counters) if !p.pieces.is_empty() => Marker::Numbered {

@@ -9,6 +9,24 @@ use word::render;
 const PAGE: &str = "#set page(width: 300pt, height: 300pt, margin: 30pt)\n";
 
 #[test]
+fn a_list_number_word_cannot_count_is_printed_and_reported() {
+    let w = render(&format!(
+        "{PAGE}#enum(numbering: \"*\", [First], [Second])\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with('*') && t.ends_with("First"))
+            && texts
+                .iter()
+                .any(|t| t.starts_with('†') && t.ends_with("Second")),
+        "{texts:?}"
+    );
+    assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
 fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     let w = render(&format!(
         "{PAGE}#set text(lang: \"de\")\nGuten Tag, ihr alle zusammen. \
