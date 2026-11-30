@@ -5,7 +5,7 @@ use crate::layout::{BracketHint, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
 use super::tables::tabbed_hint;
 
 use super::Lower;
-use super::paragraph::runs_script;
+use super::paragraph::unsafe_link;
 use crate::notice::Code;
 
 impl<'a> Lower<'a> {
@@ -14,7 +14,7 @@ impl<'a> Lower<'a> {
         let doc = self.doc;
         let (shapes, ink) = dropped(doc, &self.consumed);
         let t = &mut self.tally;
-        t.count(Code::LinkScript, "", script_links(doc));
+        t.count(Code::LinkScript, "", unsafe_links(doc));
         t.count(Code::DirectionDropped, "", right_to_left(doc));
         t.count(Code::HintMisused, "", misused_hints(doc));
         t.count(Code::ShapeDropped, "", shapes);
@@ -23,11 +23,11 @@ impl<'a> Lower<'a> {
     }
 }
 
-/// The links that run script.
-fn script_links(doc: &LayoutDoc) -> usize {
+/// The links whose target is unsafe to keep.
+fn unsafe_links(doc: &LayoutDoc) -> usize {
     doc.nodes
         .iter()
-        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if runs_script(url)))
+        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if unsafe_link(url)))
         .count()
 }
 

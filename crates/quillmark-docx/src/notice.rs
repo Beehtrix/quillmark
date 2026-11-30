@@ -115,7 +115,10 @@ impl Code {
                  the export can tell is the page number or as a number Word can count, so it \
                  stays as printed text"
             ),
-            Code::LinkScript => format!("{n} link(s) that run script are carried as plain text"),
+            Code::LinkScript => format!(
+                "{n} link(s) to a javascript:, vbscript:, data: or file: target are carried as \
+                 plain text"
+            ),
             Code::UnstructuredText => format!(
                 "{n} line(s) of text that no element tags are set as a paragraph each, as printed"
             ),

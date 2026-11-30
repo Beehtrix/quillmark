@@ -827,6 +827,22 @@ fn a_link_that_runs_script_keeps_its_text_and_is_reported() {
 }
 
 #[test]
+fn a_link_to_a_local_or_inline_target_keeps_its_text_and_is_reported() {
+    let w = render(&format!(
+        "{PAGE}See #link(\"FILE:///etc/passwd\")[one], #link(\"\\tvbscript:msgbox\")[two], \
+         #link(\"data:text/html,x\")[three] and #link(\"https://example.com/file:x\")[four].\n"
+    ));
+    assert!(w.has("docx::link_script"), "{:?}", w.codes);
+    assert_eq!(w.texts(), ["See one, two, three and four."]);
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:hyperlink").count(), 1, "{body}");
+    let rels = w.xml("word/_rels/document.xml.rels").to_ascii_lowercase();
+    for scheme in ["file:", "vbscript:", "data:"] {
+        assert!(!rels.contains(&format!("\"{scheme}")), "{rels}");
+    }
+}
+
+#[test]
 fn a_term_and_its_description_are_one_paragraph_with_the_term_kept() {
     let w = render(&format!(
         "{PAGE}/ Alpha: The first description.\n/ Beta: The second description.\n"
