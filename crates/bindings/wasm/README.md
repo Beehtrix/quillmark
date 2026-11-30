@@ -1,14 +1,14 @@
-# quillmark WASM
+# Quillmark WASM
 
-WebAssembly bindings for quillmark.
+WebAssembly bindings for Quillmark.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
-quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Overview
 
-quillmark in browsers and Node, over explicit in-memory trees
+Quillmark in browsers and Node, over explicit in-memory trees
 (`Map<string, Uint8Array>` / `Record<string, Uint8Array>`).
 
 The package has one import surface: `@quillmark/wasm`, whose `init` resolves to

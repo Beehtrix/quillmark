@@ -27,9 +27,9 @@ export default defineConfig({
 	},
 	integrations: [
 		starlight({
-			title: 'quillmark',
+			title: 'Quillmark',
 			description:
-				'quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form.',
+				'Quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form.',
 			logo: {
 				light: './public/assets/logo-on-light.svg',
 				dark: './public/assets/logo-on-dark.svg'
@@ -46,7 +46,7 @@ export default defineConfig({
 					tag: 'meta',
 					attrs: {
 						property: 'og:image:alt',
-						content: 'The quillmark wordmark beside a memorandum page rendered from Markdown.'
+						content: 'The Quillmark wordmark beside a memorandum page rendered from Markdown.'
 					}
 				},
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }

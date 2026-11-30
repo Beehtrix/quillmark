@@ -78,7 +78,7 @@
 			spellcheck="false"
 			autocapitalize="off"
 			autocomplete="off"
-			aria-label="The document's data, as quillmark Markdown"
+			aria-label="The document's data, as Quillmark Markdown"
 		></textarea>
 		<p class="status" class:refused={refusal !== ''} role="status">
 			{refusal || 'Rendered in your browser by the same engine that runs in Rust and Python.'}

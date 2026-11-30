@@ -1,5 +1,5 @@
 ---
-description: "quillmark reports every parse, validation, quill and render failure as a Diagnostic with a namespaced code, severity and document path. Route on the code."
+description: "Quillmark reports every parse, validation, quill and render failure as a Diagnostic with a namespaced code, severity and document path. Route on the code."
 ---
 
 # Errors and Warnings
@@ -70,7 +70,7 @@ A well-formed document paired with the wrong quill fails as `quill::name_mismatc
 An `Error` blocks the stage that emits it and a `Warning` never does. There is no lint level and no promotion of warnings to errors. Warnings arrive on four channels:
 
 - **Parse warnings** sit on the parsed document, `doc.warnings`: a `~~~` opener missing its blank line, or Markdown the content cannot carry (`parse::dropped_construct`). A typed write or a revise returns its own in its receipt.
-- **Validation warnings** come from `quill.validate(doc)`. An `Error` there is input quillmark cannot read as written, such as a value that is not its field's type, and the render fails. A `Warning` is input no declaration claims, such as an undeclared key or card kind, and the document renders without it. A field the document leaves unanswered draws no diagnostic: it renders its `default:`, else its blank.
+- **Validation warnings** come from `quill.validate(doc)`. An `Error` there is input Quillmark cannot read as written, such as a value that is not its field's type, and the render fails. A `Warning` is input no declaration claims, such as an undeclared key or card kind, and the document renders without it. A field the document leaves unanswered draws no diagnostic: it renders its `default:`, else its blank.
 - **Load and compile warnings** sit on `result.warnings`: what the backend skipped loading the quill, then font fallback, overfull pages and the like. A failed compile carries the load warnings in the error's `diagnostics`, after its errors.
 - **`backend::declined_construct`** is a construct the backend typesets nothing for, such as a Markdown image in a `richtext` field. `quill.validate(doc)` returns it before any render.
 
@@ -78,4 +78,4 @@ A one-shot render carries the validation warnings on `result.warnings` too. A li
 
 A successful render returns artifacts **and** a `warnings` list, so inspect it even on success.
 
-Every code, and the args each carries: [Diagnostic codes](../reference/diagnostic-codes.md). The rules behind them: [quillmark invariants § Diagnostics](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#diagnostics).
+Every code, and the args each carries: [Diagnostic codes](../reference/diagnostic-codes.md). The rules behind them: [Quillmark invariants § Diagnostics](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#diagnostics).
