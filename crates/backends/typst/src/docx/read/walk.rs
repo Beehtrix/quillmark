@@ -51,6 +51,8 @@ macro_rules! cell_kind {
     }};
 }
 
+const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
+
 impl Reader<'_> {
     /// A picture of `item`'s ink in place: whether one was made, or `None`
     /// when no ink of it shows on the page.
@@ -103,8 +105,16 @@ impl Reader<'_> {
         };
         let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
         let scale = (300.0_f64 / 72.0).min(side / rect.width().max(rect.height()));
-        let pixmap = typst_render::render(&page, &crate::compile::render_options(scale as f32));
-        let Ok(png) = pixmap.encode_png() else {
+        // A raster the size of a page spends most of its time in the encoder,
+        // so it trades file size for a faster level; a small one, which a
+        // document can hold thousands of, keeps the smaller file.
+        let pixels = rect.width() * rect.height() * scale * scale;
+        let compression = if pixels > LARGE_RASTER_PIXELS {
+            png::Compression::Fast
+        } else {
+            png::Compression::Balanced
+        };
+        let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
             return Some(None);
         };
         let image = self.image(ImageFormat::Png, &png);
