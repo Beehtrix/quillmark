@@ -50,6 +50,7 @@ fn every_par_prop() -> ParProps {
             size: Some(24),
             ..RunProps::default()
         }),
+        bidi: true,
     }
 }
 
@@ -70,6 +71,7 @@ fn every_run_prop() -> RunProps {
         shade: Some("0000FF".into()),
         vert: Some(VertAlign::Superscript),
         lang: Some("en-US".into()),
+        rtl: true,
     }
 }
 
@@ -391,6 +393,7 @@ const PPR: &[&str] = &[
     "widowControl",
     "numPr",
     "tabs",
+    "bidi",
     "spacing",
     "ind",
     "jc",
@@ -402,7 +405,9 @@ const RPR: &[&str] = &[
     "rStyle",
     "rFonts",
     "b",
+    "bCs",
     "i",
+    "iCs",
     "strike",
     "noProof",
     "color",
@@ -414,6 +419,7 @@ const RPR: &[&str] = &[
     "u",
     "shd",
     "vertAlign",
+    "rtl",
     "lang",
 ];
 const SECTPR: &[&str] = &[

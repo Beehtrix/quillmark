@@ -1507,18 +1507,6 @@ fn columns_in_the_flow_are_reported_as_one_column() {
 }
 
 #[test]
-fn right_to_left_text_is_reported() {
-    let w = word::render_hosted(&format!(
-        "{PAGE}Left to right.\n\n#text(font: \"Liberation Mono\", lang: \"he\")[\u{5e9}\u{5dc}\u{5d5}\u{5dd}]\n"
-    ));
-    assert!(w.texts().iter().any(|t| t.contains('\u{5e9}')));
-    assert!(w.has("docx::direction_dropped"), "{:?}", w.codes);
-    assert!(
-        !word::render_hosted(&format!("{PAGE}Left to right.\n")).has("docx::direction_dropped")
-    );
-}
-
-#[test]
 fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     let w = render(&format!(
         "{PAGE}One.\n#pagebreak(to: \"odd\")\nThree.\n#pagebreak(to: \"even\")\n\
@@ -1771,4 +1759,39 @@ fn a_clipped_justified_paragraph_stays_text_between_its_edges() {
         .and_then(|v| v.parse().ok())
         .expect("a right indent");
     assert!((right - 800).abs() <= 1, "{right}");
+}
+
+#[test]
+fn right_to_left_text_is_stored_in_reading_order_and_marked_right_to_left() {
+    let fonts = "#set text(font: (\"TeX Gyre Termes\", \"Liberation Mono\"))\n";
+    let w = word::render_hosted(&format!(
+        "{PAGE}{fonts}#set text(lang: \"he\")\n\
+         שלום _עולם_ זה 42 מבחן עם #text(lang: \"en\")[English *words*] כאן.\n\n\
+         #align(left)[שמאל]\n\n\
+         שם#h(0.3em)ערך #h(1em)סוף\n\n\
+         #set text(lang: \"en\")\n\
+         English then עברית _אחת_ שתיים then English.\n"
+    ));
+    let hebrew = w.par("שלום עולם זה 42 מבחן עם English words כאן.");
+    assert!(hebrew.bidi);
+    let run = |text: &str| {
+        hebrew
+            .runs
+            .iter()
+            .find(|r| r.text.contains(text))
+            .unwrap_or_else(|| panic!("no run {text:?} in {:?}", hebrew.runs))
+    };
+    assert!(run("שלום").rtl && run("עולם").rtl);
+    assert!(!run("words").rtl);
+    assert_eq!(
+        w.par("שמאל").jc.as_deref(),
+        Some("right"),
+        "left in a right-to-left paragraph is its end"
+    );
+    w.par("שם ערך סוף");
+    assert!(!w.par("English then עברית אחת שתיים then English.").bidi);
+    assert!(!w.has("docx::direction_dropped"), "{:?}", w.codes);
+
+    let w = word::render_hosted(&format!("{PAGE}{fonts}#set text(lang: \"he\")\n- פריט\n"));
+    assert!(w.has("docx::direction_dropped"), "{:?}", w.codes);
 }

@@ -73,6 +73,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
                 tracking: None,
                 justified: false,
                 lang: None,
+                rtl: false,
             }),
         });
         doc.nodes[par].children.push(Child::Item(r));
@@ -83,6 +84,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
             x1: 72.0 + 6.0 * text.len() as f64,
             items: vec![r],
             end: *end,
+            rtl: false,
         });
     }
     doc
@@ -225,6 +227,7 @@ fn ink_no_node_places_is_counted_as_dropped() {
             tracking: None,
             justified: false,
             lang: None,
+            rtl: false,
         }),
     });
     doc.nodes[id]
@@ -287,6 +290,7 @@ fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> 
             tracking: None,
             justified: false,
             lang: None,
+            rtl: false,
         }),
     });
     doc.nodes[par].children.push(Child::Item(r));
@@ -297,6 +301,7 @@ fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> 
         x1: 72.0 + width,
         items: vec![r],
         end: LineEnd::Last,
+        rtl: false,
     });
     par
 }

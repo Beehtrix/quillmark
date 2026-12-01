@@ -245,6 +245,9 @@ pub struct TextRun {
     /// The language the text is set in, as a BCP 47 tag: `de`, or `de-DE`
     /// with a region.
     pub lang: Option<String>,
+    /// It reads right to left: the engine shaped it so, or it sits in text
+    /// that does.
+    pub rtl: bool,
 }
 
 impl TextRun {
@@ -361,9 +364,11 @@ pub struct Line {
     pub baseline: f64,
     pub x0: f64,
     pub x1: f64,
-    /// Text items ordered by x, then the marks that sit on the line.
+    /// Text items and the marks that sit on the line, in logical order.
     pub items: Vec<ItemRef>,
     pub end: LineEnd,
+    /// The line's base direction is right to left.
+    pub rtl: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -409,6 +414,8 @@ pub struct ParStyle {
     /// text edges in force and the face; zero when they are not known.
     pub top_edge: f64,
     pub bottom_edge: f64,
+    /// The paragraph's base direction is right to left.
+    pub rtl: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

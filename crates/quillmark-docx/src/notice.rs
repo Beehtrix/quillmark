@@ -131,8 +131,8 @@ impl Code {
                 format!("{n} block(s) set in columns within the flow are written as one column")
             }
             Code::DirectionDropped => format!(
-                "{n} paragraph(s) hold right-to-left text, which the Word file sets with no text \
-                 direction"
+                "{n} paragraph(s) run right to left in a list or a table, whose indents and \
+                 columns the Word file lays out left to right"
             ),
             Code::HintMisused => format!(
                 "{n} hint(s) mark what they cannot apply to: a label outside any list, tabbed \

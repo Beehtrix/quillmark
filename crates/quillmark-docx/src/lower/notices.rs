@@ -54,20 +54,22 @@ fn dropped(doc: &LayoutDoc, consumed: &HashSet<ItemRef>) -> (usize, usize) {
     (shapes, ink)
 }
 
-/// The paragraphs whose text holds a right-to-left letter.
+/// The paragraphs that run right to left in a list or a table, whose indents
+/// and columns the Word file measures from the left.
 fn right_to_left(doc: &LayoutDoc) -> usize {
-    let rtl = |c: char| {
-        matches!(c as u32,
-            0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC | 0x10800..=0x10FFF
-                | 0x1E800..=0x1EFFF)
-    };
-    doc.nodes
-        .iter()
-        .filter(|n| {
-            n.lines
-                .iter()
-                .flat_map(|l| &l.items)
-                .any(|r| matches!(&doc.item(*r).kind, ItemKind::Text(t) if t.text.chars().any(rtl)))
+    (0..doc.nodes.len())
+        .filter(|&n| doc.nodes[n].lines.first().is_some_and(|l| l.rtl))
+        .filter(|&n| {
+            doc.ancestor(n, |k| {
+                matches!(
+                    k,
+                    NodeKind::Cell { .. }
+                        | NodeKind::List { .. }
+                        | NodeKind::ListBody
+                        | NodeKind::Hint(BracketHint::List { .. })
+                )
+            })
+            .is_some()
         })
         .count()
 }

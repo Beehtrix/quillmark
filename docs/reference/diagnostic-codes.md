@@ -235,7 +235,7 @@ Opening a Typst quill and compiling its plate.
 A Word export. Each warns that the Word file carries less than the PDF shows; none says that Word lays the document out differently, which is expected.
 
 - `docx::columns_flattened`: a `columns` block within the flow, rather than a page's `columns`, is written as one column.
-- `docx::direction_dropped`: a paragraph holds right-to-left text, and the Word file marks no paragraph or run as right to left.
+- `docx::direction_dropped`: a paragraph runs right to left in a list or a table, and the Word file measures the list's indents and the table's columns from the left.
 - `docx::equation_text`: an equation that wraps across lines keeps its glyphs as text, set in their face and size, rather than being one picture.
 - `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed.
 - `docx::footnote_frozen`: a footnote is marked where Word holds no footnote reference, in a header, footer, placed object or another footnote, so its mark is its number as printed text. A note marked in another footnote follows that note; the text Typst sets for one marked elsewhere ends its section of the body.
