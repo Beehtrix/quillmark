@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.143.0 - 2026-12-01
+
+Upgrade path: [0.142 → 0.143](docs/migrations/0.142-to-0.143.md). `quillmark workspace --standalone` writes one document as a directory a stock `typst` compiles without the quill or Quillmark, and `workspace` now refuses any non-empty directory that is not an earlier export. A Typst plate reaches any quill file outside `packages/`, and every font file in the quill loads. A link renders as a link only to an `http`, `https`, `mailto` or `tel` URL or a schemeless target, in every format and whether the body or the plate builds it. Word export carries equations as editable Word equations, a page number a quill tags with `pdf.artifact(kind: "page-number")` as a live `PAGE` field, numbered bibliography labels, shading and borders, task boxes and right-to-left text, and `docx::place_anchored` is retired in favour of codes grouped by whether content is left out, frozen or the quill's to fix.
+
+- feat(cli): `quillmark workspace --standalone` writes a directory Typst compiles alone; Rust `quillmark_typst::workspace::standalone` (#2606, #2615)
+- fix(cli)!: `workspace` refuses any directory holding files no export wrote (#2606)
+- feat(typst)!: a plate reads any quill file outside `packages/`, and fonts load from anywhere in the quill (#2616)
+- fix(links)!: carry a link only to an http, https, mailto or tel URL or a schemeless target, and render a link the plate builds to a refused target as its text alone
+- feat(docx)!: retire `docx::place_anchored` and group the `docx::` codes by audience; `docx::form_field_declined`, `docx::ink_dropped` and `docx::shape_dropped` name the pages, count and field kinds a Word file leaves out
+- feat(docx): carry equations as editable Word equations, with each Markdown equation's TeX source as alt text in Typst output (#2613, #2617)
+- fix(docx): an equation sets function names such as sin as Word functions, spaces its text, and drops the variation selector after a script letter (#2625)
+- feat(docx): print a page number a quill tags as a `page-number` artifact as a live `PAGE` field
+- feat(docx): report a fractional spacing carried as fixed space as `docx::spacing_frozen` (#2619)
+- feat(docx): write the fill and stroke of a block or box of text as shading and borders, and a task item's box as a ballot box character
+- feat(docx): name the reference rules a document breaks, and assert none before writing
+- fix(docx): keep numbered bibliography labels and report lost citation links (#2612)
+- fix(docx): lists get their own Word numbering instance; a repeated footnote is a NOTEREF to its first mark; a bracket or footnote that starts a paragraph stays inside it
+- fix(docx): a table inside an unbreakable block stays with what follows, and a table row breaks across pages in Word where Typst's may, keeping its cells
+- fix(docx): text boxes size from their ink and line height, keep a paragraph break's text, and a paragraph in a later column indents from that column (#2619)
+- fix(docx): right-to-left text is stored in reading order with its direction; a level line in the flow is a paragraph border; a table of contents with letter page numbers stays live; the footnote separator and a header with its own footnote number get their own parts
+- fix(typst): keep nested lists tight and print a repeated footnote once (#2620)
+- perf(docx): encode a page-sized raster at the fast PNG level
+- docs: wrapping a Typst template as a quill, the Claude Code plugin's `make-quill` and `wrap-typst` skills, and a quickstart step that renders the same document as a Word file (#2601, #2614)
+- docs(docx): declare quillmark-docx's Rust API internal
+- ci(docx): open each fixture quill's Word export in LibreOffice
+
 ## v0.142.2 - 2026-12-01
 
 Word export is hardened ahead of launch: a list starts at its first item's number, sibling nested lists keep their own numbering, list numbers Word cannot count are printed rather than dropped, footnote references stay in the main story, tabs are real tabs, unsafe link schemes are dropped as the Typst backend drops them, and empty layouts, empty tables and negative side margins no longer break the export. In WASM, the trap latch from v0.142.1 now covers every `LiveSession` member and a trap while constructing a build's engine. Python wheels now ship for musllinux (x86_64, aarch64) and Intel macOS, and every wheel is installed and tested before any registry publishes.
