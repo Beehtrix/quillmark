@@ -32,6 +32,18 @@ fn a_footnote_renders_its_note() {
     );
 }
 
+#[test]
+fn two_references_to_one_note_print_it_once() {
+    let (once, _) = render(&quill(), "Text.[^1]\n\n[^1]: The note.");
+    let (twice, warnings) = render(&quill(), "Text.[^1] More.[^1]\n\n[^1]: The note.");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(
+        glyphs(&twice),
+        glyphs(&once) + "More.".len() + 1,
+        "the second reference adds its text and a number, not a note"
+    );
+}
+
 const EQUATIONS: &[&str] = &[
     r"x^2 + y_i^{n+1} - \frac{a}{b}",
     r"\sqrt{2} \sqrt[3]{x} \binom{n}{k}",

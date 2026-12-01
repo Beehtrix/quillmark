@@ -345,8 +345,9 @@ impl From<EmitError> for quillmark_core::error::RenderError {
     }
 }
 
-/// Lower `c` to Typst markup.
-pub fn emit_content(c: &Content) -> Result<Emission, EmitError> {
+/// Lower `c` to Typst markup. `scope` names this emission among every other
+/// one in the document, so the labels it writes are its own.
+pub fn emit_content(c: &Content, scope: &str) -> Result<Emission, EmitError> {
     let rt = &View::of(c);
     let max_depth = rt
         .lines
@@ -360,7 +361,7 @@ pub fn emit_content(c: &Content) -> Result<Emission, EmitError> {
             max: MAX_NESTING_DEPTH,
         });
     }
-    let mut e = Emit::new(rt);
+    let mut e = Emit::new(rt, scope);
     let n = rt.lines.len();
     e.emit_block_level(0..n, 0);
     Ok(Emission::new(e.out, e.segments))
@@ -372,13 +373,13 @@ pub fn emit_content(c: &Content) -> Result<Emission, EmitError> {
 /// Anything not [`is_inline`] falls back to [`emit_content`].
 ///
 /// [`is_inline`]: quillmark_content::model::Content::is_inline
-pub(crate) fn emit_content_inline(c: &Content) -> Result<Emission, EmitError> {
+pub(crate) fn emit_content_inline(c: &Content, scope: &str) -> Result<Emission, EmitError> {
     if !c.is_inline() {
-        return emit_content(c);
+        return emit_content(c, scope);
     }
     let rt = &View::of(c);
     // `is_inline` guarantees depth 0, so `emit_content`'s nesting guard is moot.
-    let mut e = Emit::new(rt);
+    let mut e = Emit::new(rt, scope);
     e.emit_segment(0..rt.lines.len());
     Ok(Emission::new(e.out, e.segments))
 }
@@ -407,10 +408,14 @@ struct Emit<'a> {
     head_inline: bool,
     /// How far [`Self::overlapping_marks`] has walked `rt.marks`.
     mark_cursor: usize,
+    scope: &'a str,
+    /// Each footnote's note markup emitted so far, and the label its first
+    /// footnote carries.
+    notes: Vec<(String, String)>,
 }
 
 impl<'a> Emit<'a> {
-    fn new(rt: &'a View<'a>) -> Self {
+    fn new(rt: &'a View<'a>, scope: &'a str) -> Self {
         let chars: Vec<char> = rt.text.chars().collect();
         // Per-line scalar `[start, end)` from the shared segmentation (including
         // the malformed-content padding) so the two crates cannot drift.
@@ -434,6 +439,8 @@ impl<'a> Emit<'a> {
             indent: String::new(),
             head_inline: false,
             mark_cursor: 0,
+            scope,
+            notes: Vec::new(),
         }
     }
 
@@ -600,19 +607,27 @@ impl<'a> Emit<'a> {
     }
 
     /// The first block flows straight off the marker; each later block is
-    /// preceded by a blank line.
+    /// preceded by a blank line, but for a list straight after a leaf, which
+    /// Typst nests without one and a blank line would set apart as loose.
     fn emit_item_body(&mut self, range: Range<usize>, content_depth: usize) {
         let mut first_block = true;
+        let mut after_leaf = false;
         let mut i = range.start;
         while i < range.end {
-            if !first_block {
+            let list = matches!(
+                self.rt.lines[i].containers.get(content_depth),
+                Some(Container::ListItem { .. })
+            );
+            if !first_block && !(list && after_leaf) {
                 self.blank_line();
             }
             first_block = false;
+            after_leaf = false;
             if let Some(j) = self.try_emit_container(range.clone(), content_depth, i) {
                 i = j;
                 continue;
             }
+            after_leaf = true;
             let j = self.segment_end(range.clone(), content_depth, i);
             self.open_line();
             self.emit_segment(i..j);
@@ -721,7 +736,8 @@ impl<'a> Emit<'a> {
                     self.out.push('\n');
                     self.out.push_str(&self.indent);
                 }
-                self.out.push_str(&self.island_markup(end));
+                let markup = self.island_markup(end);
+                self.out.push_str(&markup);
                 first = false;
             }
             start = end + 1;
@@ -844,7 +860,7 @@ impl<'a> Emit<'a> {
             .get(self.slot_offsets.partition_point(|&p| p < pos))
     }
 
-    fn island_markup(&self, pos: usize) -> String {
+    fn island_markup(&mut self, pos: usize) -> String {
         let Some(isl) = self.island_at(pos) else {
             return String::new();
         };
@@ -860,13 +876,26 @@ impl<'a> Emit<'a> {
                     .get(NOTE_SLOT)
                     .map(quillmark_content::view::cell)
                     .unwrap_or_else(|| quillmark_content::view::cell(&Content::empty()));
-                format!("#footnote[{}]", cell_markup(&note.text, &note.marks, false))
+                self.footnote(cell_markup(&note.text, &note.marks, false))
             }
             IslandType::Math => crate::tex::equation(
                 isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
                 isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
             ),
         }
+    }
+
+    /// A note this content already printed is referenced, not printed again:
+    /// Markdown reads each reference to one definition into a note of its own,
+    /// and the page numbers that definition once.
+    fn footnote(&mut self, note: String) -> String {
+        if let Some((_, label)) = self.notes.iter().find(|(n, _)| *n == note) {
+            return format!("#footnote(<{label}>)");
+        }
+        let label = format!("{}-note-{}", self.scope, self.notes.len());
+        let markup = format!("#footnote[{note}]<{label}>");
+        self.notes.push((note, label));
+        markup
     }
 }
 
@@ -1405,7 +1434,7 @@ mod tests {
             .expect("import")
             .content;
         assert_eq!(c.validate(), Ok(()), "content invariants for {md:?}");
-        emit_content(&c).expect("emit")
+        emit_content(&c, "t").expect("emit")
     }
 
     #[test]
@@ -1576,9 +1605,9 @@ mod tests {
     fn inline_emits_no_block_terminator() {
         let rt = from_markdown("A **bold** subject").expect("import").content;
         assert!(rt.is_inline());
-        let inline = emit_content_inline(&rt).expect("emit").markup;
+        let inline = emit_content_inline(&rt, "t").expect("emit").markup;
         assert!(!inline.contains("\n\n"), "no parbreak in {inline:?}");
-        let block = emit_content(&rt).expect("emit").markup;
+        let block = emit_content(&rt, "t").expect("emit").markup;
         assert!(block.ends_with("\n\n"), "block path keeps its terminator");
     }
 
@@ -1588,8 +1617,8 @@ mod tests {
             let rt = from_markdown(md).expect("import").content;
             assert!(!rt.is_inline(), "{md:?} is not inline");
             assert_eq!(
-                emit_content_inline(&rt).expect("emit").markup,
-                emit_content(&rt).expect("emit").markup,
+                emit_content_inline(&rt, "t").expect("emit").markup,
+                emit_content(&rt, "t").expect("emit").markup,
                 "non-inline {md:?} must fall back to block lowering"
             );
         }
@@ -1630,6 +1659,41 @@ mod tests {
         assert!(
             !items[1].starts_with("1."),
             "the second item restated the start: {out:?}"
+        );
+    }
+
+    /// A blank line before the nested list would set the item's text apart as
+    /// a paragraph, spacing a tight list loose.
+    #[test]
+    fn a_nested_list_opens_straight_under_its_item_text() {
+        let out = emit("- Alpha\n  - Beta\n- Gamma").markup;
+        let items = top_level(&out, SyntaxKind::ListItem);
+        assert_eq!(items.len(), 2, "the list broke apart: {out:?}");
+        assert!(
+            items[0].contains("Beta"),
+            "the nested list left its item: {out:?}"
+        );
+        assert!(
+            !out.contains("\n\n  -"),
+            "a blank line opens the nested list: {out:?}"
+        );
+    }
+
+    #[test]
+    fn a_repeated_footnote_reference_points_at_its_first_note() {
+        let out = emit("a[^1] b[^2] c[^1]\n\n[^1]: One.\n\n[^2]: Two.").markup;
+        assert_eq!(out.matches("#footnote[").count(), 2, "{out:?}");
+        let first = out.find("#footnote[").unwrap();
+        let label = &out[first..]
+            .split_once("]<")
+            .unwrap()
+            .1
+            .split_once('>')
+            .unwrap()
+            .0;
+        assert!(
+            out.ends_with(&format!("c#footnote(<{label}>)\n\n")),
+            "{out:?}"
         );
     }
 
@@ -1680,7 +1744,7 @@ mod tests {
         );
         assert_eq!(rt.validate(), Ok(()));
         assert_eq!(
-            emit_content(&rt).unwrap().markup,
+            emit_content(&rt, "t").unwrap().markup,
             "#raw(\"abc\")#link(\"z\")[#strike[defghij]]\n\n"
         );
     }
@@ -1872,7 +1936,7 @@ mod tests {
                 "{c:?} passes the content invariants"
             );
 
-            let markup = emit_content(&rt).unwrap().markup;
+            let markup = emit_content(&rt, "t").unwrap().markup;
             assert_eq!(markup, "~- item  tail = not a heading\n\n", "for {c:?}");
             for k in resolve(&markup).1 {
                 assert!(ALLOWED_LEAVES.contains(&k), "{c:?} lowered to a {k:?} leaf");
@@ -1957,7 +2021,7 @@ mod tests {
                     .with_props(serde_json::json!({ "url": "u.png", "alt": "" }));
                 let rt = paras(&text, Vec::new(), vec![island]);
                 assert_eq!(rt.validate(), Ok(()), "content invariants for {text:?}");
-                let markup = emit_content(&rt).unwrap().markup;
+                let markup = emit_content(&rt, "t").unwrap().markup;
                 assert!(
                     !markup.contains(ISLAND_SLOT),
                     "the slot char reached the markup: {markup:?}"
@@ -2077,7 +2141,7 @@ mod tests {
     fn runs_map_content_to_generated_bytes() {
         for md in sample_inputs() {
             let rt = from_markdown(md).unwrap().content;
-            let ec = emit_content(&rt).unwrap();
+            let ec = emit_content(&rt, "t").unwrap();
             let chars: Vec<char> = rt.text.chars().collect();
             for seg in &ec.segments {
                 // Segment window is within the markup and non-decreasing.
@@ -2115,7 +2179,7 @@ mod tests {
             Vec::new(),
         );
         assert_eq!(rt.validate(), Ok(()));
-        let out = emit_content(&rt).unwrap().markup;
+        let out = emit_content(&rt, "t").unwrap().markup;
         assert_eq!(out, "#strong[ab#emph[cd]]#emph[ef]\n\n");
         // Bracket-balanced regardless.
         assert_eq!(out.matches('[').count(), out.matches(']').count());
@@ -2125,7 +2189,7 @@ mod tests {
     fn emit_marked(text: &str, marks: Vec<Mark>) -> String {
         let rt = paras(text, marks, Vec::new());
         assert_eq!(rt.validate(), Ok(()), "content invariants");
-        emit_content(&rt).unwrap().markup
+        emit_content(&rt, "t").unwrap().markup
     }
 
     fn balanced(out: &str) -> bool {
@@ -2441,7 +2505,7 @@ mod tests {
         // Source-map integrity: every run's generated slice equals the escape of
         // its content, and the leading `\` is not inside any run.
         let rt = paras("= x", Vec::new(), Vec::new());
-        let ec = emit_content(&rt).unwrap();
+        let ec = emit_content(&rt, "t").unwrap();
         let chars: Vec<char> = rt.text.chars().collect();
         for seg in &ec.segments {
             for (content, generated, ctx) in &seg.runs {
