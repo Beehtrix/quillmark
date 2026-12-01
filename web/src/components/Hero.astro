@@ -6,14 +6,10 @@ import { files, markdown } from '../demo/invoice';
 <div class="hero">
 	<p class="eyebrow">Open source document framework</p>
 	<h1 id="_top">Data in.<br />Pages out.</h1>
-	<p class="lede">
-		<strong>Every field in the right place.</strong> Define a format once, as a schema and a layout. Quillmark checks every
-		document against it and typesets PDF, SVG, PNG or Word.
-	</p>
+	<p class="lede"><strong>Every field in the right place.</strong> PDF, SVG, PNG or Word.</p>
 	<div class="actions">
 		<a class="primary" href="/quills/creating-quills/">Build a quill</a>
 		<a href="/getting-started/quickstart/">Render from code</a>
-		<a href="https://github.com/birdorbs/quillmark">GitHub</a>
 	</div>
 	<DataToPage client:only="svelte" files={files} markdown={markdown} name="invoice.md" />
 </div>
