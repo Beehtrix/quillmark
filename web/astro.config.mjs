@@ -77,6 +77,7 @@ export default defineConfig({
 						'quills/creating-quills',
 						'quills/quillkit',
 						'quills/typst-backend',
+						'quills/wrapping-typst-templates',
 						'quills/editor-regions',
 						'quills/acroform-backend',
 						'quills/versioning'
