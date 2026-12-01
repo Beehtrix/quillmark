@@ -13,6 +13,12 @@
 //! for what the Word file carries less of, each of a [`notice::Code`].
 //!
 //! This crate depends on neither Typst nor `quillmark-core`.
+//!
+//! Its Rust API is Quillmark's internal interface between the Typst backend
+//! and the writer, published only because `quillmark-typst` depends on it:
+//! [`layout`], [`model`], [`lower`] and [`notice`] change in any release,
+//! with no semver promise and no migration guide. The diagnostic codes a
+//! [`notice::Code`] names are the contract, as every diagnostic code is.
 
 pub mod layout;
 pub mod lower;

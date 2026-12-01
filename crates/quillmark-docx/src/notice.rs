@@ -8,6 +8,7 @@ use crate::layout::Notice;
 /// A kind of notice. Two kinds can share a diagnostic code and differ in
 /// their message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Code {
     HintUnknown,
     HintUnclosed,
