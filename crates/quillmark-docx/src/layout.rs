@@ -424,6 +424,8 @@ pub enum ArtifactKind {
     Footer,
     Background,
     PageNumber,
+    /// The rule a page's footnotes print under; Word draws its own.
+    FootnoteSeparator,
     Other,
 }
 

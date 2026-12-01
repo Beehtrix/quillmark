@@ -170,6 +170,9 @@ struct Reader<'a> {
     equations: Vec<Location>,
     /// A display equation's picture, until the block that shows it opens.
     held: Option<ItemKind>,
+    /// Inside the group Typst places directly before a page's footnote
+    /// entries: the footnote separator.
+    before_notes: bool,
     tally: Tally,
 }
 
@@ -203,6 +206,7 @@ pub(crate) fn read(
         sizings: HashMap::new(),
         in_raster: 0,
         toc_led: None,
+        before_notes: false,
         page_text: DEFAULT_TEXT_SIZE,
         equations: Vec::new(),
         held: None,
@@ -531,6 +535,12 @@ impl Reader<'_> {
                     let ts = ts
                         .pre_concat(Transform::translate(pos.x, pos.y))
                         .pre_concat(group.transform);
+                    let separator = group.parent.is_none()
+                        && matches!(items.get(i + 1), Some((_, FrameItem::Group(next)))
+                            if next.parent.is_some_and(|p| self.flow.elements().get_by_loc(&p.location)
+                                .is_some_and(|e| e.is::<FootnoteElem>())));
+                    let inner_notes = self.before_notes || separator;
+                    let outer_notes = std::mem::replace(&mut self.before_notes, inner_notes);
                     let barrier = group
                         .parent
                         .map(|p| p.location)
@@ -554,6 +564,7 @@ impl Reader<'_> {
                             None => self.walk(&group.frame, ts),
                         },
                     }
+                    self.before_notes = outer_notes;
                     if raster {
                         self.in_raster -= 1;
                     }
@@ -783,6 +794,7 @@ impl Reader<'_> {
                 typst::pdf::ArtifactKind::Footer => ArtifactKind::Footer,
                 typst::pdf::ArtifactKind::Watermark => ArtifactKind::Background,
                 typst::pdf::ArtifactKind::PageNumber => ArtifactKind::PageNumber,
+                _ if self.before_notes => ArtifactKind::FootnoteSeparator,
                 _ => ArtifactKind::Other,
             };
             let node = self.add_node_under(0, NodeKind::Artifact { kind });

@@ -605,6 +605,17 @@ fn the_footnote_rule_is_left_to_word_and_reaches_no_header() {
 }
 
 #[test]
+fn an_artifact_drawn_on_a_page_with_a_footnote_is_kept() {
+    let w = render(&format!(
+        "{PAGE}Body text.#footnote[A note.]\n\
+         #pdf.artifact(line(length: 100%, stroke: 2pt + red))\n\
+         #pdf.artifact(rect(width: 50pt, height: 20pt, fill: blue))\n\
+         More text.\n"
+    ));
+    assert_eq!(w.body_drawings().len(), 2);
+}
+
+#[test]
 fn a_footnote_number_set_left_of_its_text_hangs() {
     let w = render(&format!(
         "{PAGE}#set footnote.entry(indent: -1.5em)\nText.#footnote[The note.]\n"
