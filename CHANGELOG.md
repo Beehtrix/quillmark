@@ -2,13 +2,10 @@
 
 ## v0.144.0 - 2026-12-01
 
-**Intel Macs are no longer a release target.** A release attaches no `x86_64-apple-darwin` CLI binary and publishes no macOS x86_64 wheel; `pip install quillmark` on an Intel Mac builds from the source distribution, which needs a Rust toolchain. Apple silicon is unchanged, and the npm package runs anywhere.
+Upgrade path: [0.143 → 0.144](docs/migrations/0.143-to-0.144.md). The JavaScript package publishes as `quillmark` on npm, the name it carries on crates.io and PyPI; `@quillmark/wasm` stops at 0.143, and only the import specifier moves. Intel Macs are no longer a release target: a release attaches no `x86_64-apple-darwin` CLI binary and publishes no macOS x86_64 wheel, so `pip install quillmark` on an Intel Mac builds from the source distribution, which needs a Rust toolchain.
 
-### Commits since v0.143.0
-
+- feat(wasm)!: publish the npm package as `quillmark` (#2626)
 - ci(release)!: build no Intel macOS CLI binary or wheel (#2627)
-- docs(migrations): Intel Macs leave the release targets in 0.144
-- feat(wasm)!: publish the npm package as quillmark
 
 ## v0.143.0 - 2026-12-01
 
