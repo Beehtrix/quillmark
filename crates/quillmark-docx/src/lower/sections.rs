@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, ItemKind, LayoutDoc, NodeId, NodeKind, Page, Parity,
+    ArtifactKind, BracketHint, Child, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind, Page, Parity,
     PointHint, VAlign,
 };
 use crate::model::{
@@ -265,7 +265,8 @@ mod properties {
 type SetupKey = (Twips, Twips, [Twips; 4], u32, bool);
 
 /// What a page's header or footer shows, its page number as the literal text
-/// and format it is printed in.
+/// and format it is printed in, and each footnote it marks, since a mark
+/// there is its number frozen as text.
 type Signature = Vec<(i64, String)>;
 
 /// The pages as Word sections see them, read once before the walk: the runs
@@ -355,14 +356,23 @@ impl<'a> Pages<'a> {
             || "#".into(),
             |p| format!("{}#{:?}{}", p.before, p.format, p.after),
         );
+        let tagged = |r: ItemRef| {
+            let node = self.doc.item(r).node;
+            self.doc
+                .ancestor(node, |k| matches!(k, NodeKind::PageNumber))
+                .is_some()
+        };
         let mut out = Vec::new();
         for &n in nodes {
             for m in self.doc.subtree(n) {
                 for c in &self.doc.nodes[m].children {
                     if let Child::Item(r) = c {
                         match &self.doc.item(*r).kind {
-                            ItemKind::Text(t) if self.number_in(&t.text, page).is_some() => {
-                                let (a, b) = self.number_in(&t.text, page).expect("a number");
+                            ItemKind::Text(t)
+                                if self.number_in(&t.text, page, tagged(*r)).is_some() =>
+                            {
+                                let (a, b) =
+                                    self.number_in(&t.text, page, tagged(*r)).expect("a number");
                                 out.push((
                                     (t.origin[1] * 10.0).round() as i64,
                                     format!("{}{shown}{}", &t.text[..a], &t.text[b..]),
@@ -377,6 +387,9 @@ impl<'a> Pages<'a> {
                                 (rect.y0 * 10.0).round() as i64,
                                 format!("img{image}@{}", (rect.x0 * 10.0).round()),
                             )),
+                            ItemKind::Mark(PointHint::FootnoteRef { note }) => {
+                                out.push((0, format!("note{note}")))
+                            }
                             _ => {}
                         }
                     }
@@ -530,7 +543,9 @@ impl<'a> Pages<'a> {
                 };
                 let texts = self.chrome_texts(page);
                 let fielded = self.printed(page).is_some()
-                    && texts.iter().any(|t| self.number_in(t, page).is_some());
+                    && texts
+                        .iter()
+                        .any(|t| self.number_in(t, page, false).is_some());
                 !fielded
                     && texts.iter().any(|t| {
                         numbers[t].len() < 2
@@ -540,11 +555,22 @@ impl<'a> Pages<'a> {
             .count()
     }
 
-    /// Where `page`'s printed number stands in a chrome text run: the first
-    /// place it stands alone or inside text that recurs around other
-    /// numbers.
-    pub(super) fn number_in(&self, text: &str, page: usize) -> Option<(usize, usize)> {
-        number_at(text, self.number[page]?, &self.numbered)
+    /// Where `page`'s printed number stands in a chrome text run: in a run
+    /// the quill `tagged` as the page number, its first place; otherwise
+    /// the first place it stands alone or inside text that recurs around
+    /// other numbers.
+    pub(super) fn number_in(
+        &self,
+        text: &str,
+        page: usize,
+        tagged: bool,
+    ) -> Option<(usize, usize)> {
+        let number = self.number[page]?;
+        if tagged {
+            let i = tokens(text, number, char::is_alphanumeric).next()?;
+            return Some((i, i + number.len()));
+        }
+        number_at(text, number, &self.numbered)
     }
 
     /// Where the page count stands in a chrome text run whose `page` number
@@ -625,7 +651,9 @@ fn chrome_on(
         .iter()
         .filter_map(|c| match c {
             Child::Node(n) => match &doc.nodes[*n].kind {
-                NodeKind::Artifact { kind } if *kind != ArtifactKind::Other => {
+                NodeKind::Artifact { kind }
+                    if !matches!(kind, ArtifactKind::Other | ArtifactKind::FootnoteSeparator) =>
+                {
                     let at = doc.nodes[*n].frames.first()?.0 as usize;
                     let low = matches!(kind, ArtifactKind::Footer | ArtifactKind::PageNumber);
                     (at == page && low == footer).then_some(*n)

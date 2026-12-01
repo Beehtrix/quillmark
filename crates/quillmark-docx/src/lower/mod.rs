@@ -605,28 +605,13 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// Whether `n` is the rule Typst draws above a page's footnotes: an
-    /// artifact that is not chrome, holding only shapes, on a page with a
-    /// footnote. Word draws its own.
     fn separator(&self, n: NodeId) -> bool {
-        let NodeKind::Artifact {
-            kind: ArtifactKind::Other,
-        } = self.kind(n)
-        else {
-            return false;
-        };
-        let page = self.first_page(n);
-        let footnoted = self.doc.nodes[0].children.iter().any(|c| {
-            matches!(c, Child::Node(f) if matches!(self.kind(*f), NodeKind::Footnote)
-                && self.first_page(*f) == page)
-        });
-        let shapes_only = self.doc.subtree(n).iter().all(|&m| {
-            self.doc.nodes[m].children.iter().all(|c| match c {
-                Child::Item(r) => matches!(self.doc.item(*r).kind, ItemKind::Shape(_)),
-                Child::Node(_) => true,
-            })
-        });
-        footnoted && shapes_only
+        matches!(
+            self.kind(n),
+            NodeKind::Artifact {
+                kind: ArtifactKind::FootnoteSeparator
+            }
+        )
     }
 
     fn child_page(&self, c: &Child) -> Option<u32> {

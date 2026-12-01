@@ -455,6 +455,42 @@ fn a_lone_page_whose_footer_holds_its_number_is_reported() {
 }
 
 #[test]
+fn a_page_number_the_quill_tags_in_its_header_is_a_page_field() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, header: [Annex 2 #h(1fr) \
+         Page #pdf.artifact(kind: \"page-number\", context counter(page).display())])\n\
+         One.\n#pagebreak()\nTwo.\n",
+    );
+    let sections = w.sections();
+    assert_eq!(sections.len(), 1);
+    let (_, part) = sections[0]
+        .headers
+        .iter()
+        .find(|(kind, _)| kind == "default")
+        .expect("a default header");
+    let fields: Vec<String> = w
+        .part_paragraphs(part)
+        .iter()
+        .flat_map(|p| {
+            p.fields
+                .iter()
+                .cloned()
+                .chain(p.drawings.iter().flat_map(|d| d.fields.clone()))
+        })
+        .collect();
+    assert_eq!(fields, strings(&["PAGE"]));
+}
+
+#[test]
+fn a_table_of_contents_with_letter_page_numbers_stays_live() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, numbering: \"a\")\n\
+         #outline()\n= Intro\nText.\n#pagebreak()\n= Second\n",
+    );
+    assert!(!w.has("docx::toc_frozen"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_number_beside_a_page_field_is_not_reported() {
     let w = render(&format!(
         "{SHORT}Form 2 #h(1fr) Page #counter(page).display()])\n\
@@ -605,6 +641,17 @@ fn the_footnote_rule_is_left_to_word_and_reaches_no_header() {
 }
 
 #[test]
+fn an_artifact_drawn_on_a_page_with_a_footnote_is_kept() {
+    let w = render(&format!(
+        "{PAGE}Body text.#footnote[A note.]\n\
+         #pdf.artifact(line(length: 100%, stroke: 2pt + red))\n\
+         #pdf.artifact(rect(width: 50pt, height: 20pt, fill: blue))\n\
+         More text.\n"
+    ));
+    assert_eq!(w.body_drawings().len(), 2);
+}
+
+#[test]
 fn a_footnote_number_set_left_of_its_text_hangs() {
     let w = render(&format!(
         "{PAGE}#set footnote.entry(indent: -1.5em)\nText.#footnote[The note.]\n"
@@ -689,6 +736,39 @@ fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
     assert_eq!(lines, ["Head1"]);
     let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
     assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
+}
+
+/// The lines of the header each page of a two-page render shows.
+fn two_page_headers(w: &word::Word) -> [Vec<String>; 2] {
+    let sections = w.sections();
+    let shown = |s: &word::Section, first: bool| {
+        let kind = if first && s.title_page {
+            "first"
+        } else {
+            "default"
+        };
+        let part = &s.headers.iter().find(|h| h.0 == kind).expect("a header").1;
+        w.part_paragraphs(part)
+            .into_iter()
+            .flat_map(|p| p.drawings)
+            .flat_map(|d| d.lines)
+            .collect::<Vec<String>>()
+    };
+    match &sections[..] {
+        [one] => [shown(one, true), shown(one, false)],
+        [a, b] => [shown(a, true), shown(b, true)],
+        other => panic!("{} sections", other.len()),
+    }
+}
+
+#[test]
+fn a_header_footnote_prints_each_pages_own_number() {
+    let w = render(&format!(
+        "{PAGE}#set page(header: [Head#footnote[Header note.]])\nFirst.\n\
+         #place(top + right, box(width: 4cm)[Boxed#footnote[Boxed note.]])\n\
+         #pagebreak()\nSecond.\n"
+    ));
+    assert_eq!(two_page_headers(&w), [["Head1"], ["Head3"]]);
 }
 
 #[test]

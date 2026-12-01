@@ -424,6 +424,8 @@ pub enum ArtifactKind {
     Footer,
     Background,
     PageNumber,
+    /// The rule a page's footnotes print under; Word draws its own.
+    FootnoteSeparator,
     Other,
 }
 
@@ -545,6 +547,8 @@ pub enum NodeKind {
         kind: ArtifactKind,
     },
     Footnote,
+    /// Inline content a quill tags as the page number.
+    PageNumber,
     Hint(BracketHint),
     /// A table of contents over the heading levels to `depth`, or all.
     Toc {

@@ -212,10 +212,13 @@ fn hash_text_ink<H: std::hash::Hasher>(text: &typst::text::TextItem, state: &mut
 /// nothing adds nothing, so two compiles that differ only in inkless
 /// structure, as the Word export's probes do, hash alike. Transforms are
 /// composed down the group tree, and a deeper tree sums the same offsets in
-/// another order, so each is compared at 1/10000 pt.
+/// another order, so each is compared at 1/10000 pt. A link into the
+/// document counts by the page and point it lands on: a show rule that
+/// creates its target gives the target another location in each compile.
 pub(crate) fn ink_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
     use std::hash::{Hash, Hasher};
     use typst::layout::{FrameItem, Transform};
+    use typst::model::Destination;
 
     fn quantized(ts: Transform) -> [i64; 6] {
         let q = |v: f64| (v * 10_000.0).round() as i64;
@@ -234,6 +237,7 @@ pub(crate) fn ink_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
         ts: Transform,
         clips: &mut Vec<(Transform, typst::visualize::Curve)>,
         state: &mut H,
+        flow: &typst_layout::PagedIntrospector,
     ) {
         for (pos, item) in frame.items() {
             let at = ts.pre_concat(Transform::translate(pos.x, pos.y));
@@ -253,7 +257,7 @@ pub(crate) fn ink_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
                         .as_ref()
                         .map(|c| clips.push((inner, c.clone())))
                         .is_some();
-                    walk(&g.frame, inner, clips, state);
+                    walk(&g.frame, inner, clips, state, flow);
                     if clipped {
                         clips.pop();
                     }
@@ -273,28 +277,45 @@ pub(crate) fn ink_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
                 }
                 FrameItem::Link(dest, size) => {
                     ink(state, clips);
-                    dest.hash(state);
+                    match dest {
+                        Destination::Location(loc) => flow
+                            .position(*loc)
+                            .map(|p| {
+                                (
+                                    p.page,
+                                    quantized(Transform::translate(p.point.x, p.point.y)),
+                                )
+                            })
+                            .hash(state),
+                        dest => dest.hash(state),
+                    }
                     size.hash(state);
                 }
             }
         }
     }
 
-    struct Ink<'a>(&'a typst_layout::Page);
+    struct Ink<'a>(&'a typst_layout::Page, &'a typst_layout::PagedIntrospector);
     impl Hash for Ink<'_> {
         fn hash<H: Hasher>(&self, state: &mut H) {
             self.0.fill.hash(state);
             self.0.numbering.hash(state);
             self.0.number.hash(state);
             self.0.frame.size().hash(state);
-            walk(&self.0.frame, Transform::identity(), &mut Vec::new(), state);
+            walk(
+                &self.0.frame,
+                Transform::identity(),
+                &mut Vec::new(),
+                state,
+                self.1,
+            );
         }
     }
 
     document
         .pages()
         .iter()
-        .map(|page| typst::utils::hash128(&Ink(page)))
+        .map(|page| typst::utils::hash128(&Ink(page, document.introspector())))
         .collect()
 }
 

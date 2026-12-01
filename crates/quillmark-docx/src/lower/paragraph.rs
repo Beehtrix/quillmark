@@ -572,7 +572,9 @@ impl<'a> Lower<'a> {
                         if page {
                             let numeral = shown.chars().all(|c| c.is_ascii_digit())
                                 || is_roman(shown, false)
-                                || is_roman(shown, true);
+                                || is_roman(shown, true)
+                                || (shown.len() == 1
+                                    && shown.chars().all(|c| c.is_ascii_alphabetic()));
                             self.toc_prefixed |= !numeral;
                         }
                         let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak));
@@ -610,7 +612,8 @@ impl<'a> Lower<'a> {
                             _ => None,
                         });
                         let number = ctx.page_number.and_then(|p| {
-                            let (a, b) = self.pages.number_in(&t.text, p)?;
+                            let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
+                            let (a, b) = self.pages.number_in(&t.text, p, tagged)?;
                             let total = self.pages.total_in(&t.text, p, b);
                             Some((a, b, self.pages.printed(p)?, total))
                         });
