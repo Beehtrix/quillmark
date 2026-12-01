@@ -688,6 +688,28 @@ fn a_page_number_the_quill_tags_in_its_header_is_a_page_field() {
 }
 
 #[test]
+fn a_contents_entry_set_in_a_grid_keeps_its_text() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt)\n\
+         #set heading(numbering: \"1.\")\n\
+         #show outline.entry: it => link(it.element.location(), grid(columns: (40pt, 1fr), \
+         it.prefix(), [#it.body()#box(width: 1fr, repeat[.])#it.page()]))\n\
+         #outline()\n= Alpha\nText.\n== Beta\nText.\n",
+    );
+    let texts = w.texts();
+    assert_eq!(
+        texts.iter().filter(|t| t.contains("Alpha")).count(),
+        2,
+        "{texts:?}"
+    );
+    assert_eq!(
+        texts.iter().filter(|t| t.contains("Beta")).count(),
+        2,
+        "{texts:?}"
+    );
+}
+
+#[test]
 fn a_table_of_contents_with_letter_page_numbers_stays_live() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 30pt, numbering: \"a\")\n\

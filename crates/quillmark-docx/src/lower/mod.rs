@@ -507,6 +507,10 @@ impl<'a> Lower<'a> {
                 };
                 self.children(n, &ctx)
             }
+            NodeKind::Table { .. } if ctx.toc.is_some() => match self.tabbed(n, ctx) {
+                Some(entries) => entries,
+                None => self.children(n, ctx),
+            },
             NodeKind::Table { .. } if tabbed_hint(self.doc, n).is_some() => {
                 match self.tabbed(n, ctx) {
                     Some(entries) => entries,
