@@ -246,8 +246,8 @@ jobs:
           exit $status
 
   # `--no-verify` builds nothing, so no dependency code runs beside the token.
-  # A crates.io version is permanent, so the crates wait on the npm and PyPI
-  # builds' tests: a failure in either then publishes nothing anywhere.
+  # Every registry's publish waits on both test jobs, so a failure in either
+  # publishes nothing anywhere: a crates.io version is permanent.
   publish-crates:
     needs: [prepare, verify-crates, test-wasm, test-python]
     runs-on: ubuntu-latest
@@ -463,7 +463,7 @@ jobs:
   # Publish: WASM → npm
   # ──────────────────────────────────────────────
   publish-wasm:
-    needs: [prepare, test-wasm]
+    needs: [prepare, test-wasm, test-python]
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -807,7 +807,7 @@ jobs:
           "$py" -m pytest -q
 
   publish-python:
-    needs: [prepare, build-python-sdist, test-python]
+    needs: [prepare, build-python-sdist, test-python, test-wasm]
     runs-on: ubuntu-latest
     environment: publish
     permissions:
