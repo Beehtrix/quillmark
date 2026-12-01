@@ -3,6 +3,7 @@
 //! Drawing and control ids come from one counter in writing order, and
 //! relationship ids are fixed names, so equal models give equal bytes.
 
+mod math;
 mod xml;
 pub(crate) mod zip;
 
@@ -18,6 +19,7 @@ const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_PIC: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 const NS_WPS: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
 const NS_MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const CT_MAIN: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
 
@@ -30,6 +32,7 @@ const BODY_NS: &[(&str, &str)] = &[
     ("xmlns:pic", NS_PIC),
     ("xmlns:wps", NS_WPS),
     ("xmlns:mc", NS_MC),
+    ("xmlns:m", NS_M),
 ];
 
 /// The `.docx` package for `doc`.
@@ -639,6 +642,7 @@ fn write_inline(x: &mut Xml, inline: &Inline, ctx: &mut PartCtx) {
             );
         }
         Inline::BookmarkEnd { id } => x.empty("w:bookmarkEnd", &[("w:id", &id.to_string())]),
+        Inline::Math(m) => math::write_office_math(x, m),
     }
 }
 

@@ -29,9 +29,9 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Block, Blocks, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info, Inline,
-    Line, Media, NumRef, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run, RunContent,
-    RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, Toc, Twips, VertAlign,
-    Wrap,
+    Line, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run,
+    RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, TabKind,
+    TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -456,6 +456,76 @@ impl<'a> Lower<'a> {
                     return Vec::new();
                 }
                 vec![Entry::Drawing(r.page, self.shape(shape))]
+            }
+            ItemKind::Math(eq) => {
+                self.consumed.insert(r);
+                let node = self.doc.item(r).node;
+                let align = match ctx.align.or(self.par_style(node).map(|s| s.align)) {
+                    Some(HAlign::Start) => Align::Start,
+                    Some(HAlign::End) => Align::End,
+                    _ => Align::Center,
+                };
+                let mut p = Paragraph {
+                    props: space::line_props(eq.rect.height(), true),
+                    content: Vec::new(),
+                };
+                let math = |display| {
+                    Inline::Math(OfficeMath {
+                        body: eq.body.clone(),
+                        size: Some((eq.size * 2.0).round().max(2.0) as u32),
+                        display,
+                    })
+                };
+                match &eq.number {
+                    None => p.content.push(math(Some(align))),
+                    Some(number) => {
+                        let page = &self.doc.pages[r.page as usize];
+                        let width = if ctx.width > 0.0 {
+                            ctx.width
+                        } else {
+                            page.size[0] - page.setup.margins.right - ctx.left
+                        };
+                        let stop = |kind, at: f64| TabStop {
+                            kind,
+                            pos: tw(at),
+                            leader: TabLeader::None,
+                        };
+                        let tab = || {
+                            Inline::Run(Run {
+                                props: RunProps::default(),
+                                content: vec![RunContent::Tab],
+                            })
+                        };
+                        let text = Inline::Run(Run {
+                            props: RunProps::default(),
+                            content: vec![RunContent::Text(number.text.clone())],
+                        });
+                        let (at, kind) = match align {
+                            Align::Start => (eq.rect.x0 - ctx.left, TabKind::Left),
+                            Align::End => (eq.rect.x1 - ctx.left, TabKind::Right),
+                            _ => (width / 2.0, TabKind::Center),
+                        };
+                        p.props.tabs.push(stop(kind, at));
+                        if number.start {
+                            p.content.extend([text, tab(), math(None)]);
+                        } else {
+                            p.props.tabs.push(stop(TabKind::Right, width));
+                            p.content.extend([tab(), math(None), tab(), text]);
+                        }
+                    }
+                }
+                let at = Placed {
+                    page: r.page,
+                    baseline: eq.rect.y1,
+                    pitch: eq.rect.height(),
+                    key: None,
+                    spacing: 0.0,
+                    object: true,
+                    rule: false,
+                    end: Prev::Bottom(r.page, eq.rect.y1),
+                    bottom: None,
+                };
+                vec![Entry::Par(p, at)]
             }
             ItemKind::Image { .. } | ItemKind::Raster { .. } => {
                 self.consumed.insert(r);

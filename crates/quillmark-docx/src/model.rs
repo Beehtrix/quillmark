@@ -359,6 +359,17 @@ pub enum Inline {
     BookmarkEnd {
         id: u32,
     },
+    /// An equation Word edits as math.
+    Math(OfficeMath),
+}
+
+/// `m:oMath`, or where `display` gives its alignment, `m:oMathPara`, which
+/// sets it on a line of its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OfficeMath {
+    pub body: Vec<crate::math::Math>,
+    pub size: Option<HalfPoints>,
+    pub display: Option<Align>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
