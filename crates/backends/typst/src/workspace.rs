@@ -158,29 +158,21 @@ pub fn workspace(
 /// quill nor Quillmark.
 ///
 /// The quill's `packages/` stays out, since `packages/` holds the same
-/// packages at the paths Typst resolves. Fails with `typst::standalone_path`
-/// when a quill file sits at a path the workspace writes.
+/// packages at the paths Typst resolves. A quill file at a path the workspace
+/// writes a font to stays out too: a render reads no file there.
 pub fn standalone(
     source: &Quill,
     json_data: &serde_json::Value,
     library: &FontLibrary,
 ) -> Result<Workspace, RenderError> {
     let mut ws = workspace(source, json_data, library)?;
+    let generated = ws.files.len();
     for (path, contents) in source.files().flatten() {
         let path = PathBuf::from(path);
-        if path.starts_with(PACKAGES_DIR) {
-            continue;
+        let taken = ws.files[..generated].iter().any(|(p, _)| *p == path);
+        if !path.starts_with(PACKAGES_DIR) && !taken {
+            ws.files.push((path, contents));
         }
-        if ws.files.iter().any(|(written, _)| *written == path) {
-            return Err(RenderError::coded(
-                "typst::standalone_path",
-                format!(
-                    "the quill's {} sits where the export writes a font; move or rename it",
-                    path.display()
-                ),
-            ));
-        }
-        ws.files.push((path, contents));
     }
     Ok(ws)
 }

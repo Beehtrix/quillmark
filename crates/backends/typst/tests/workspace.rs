@@ -194,19 +194,3 @@ fn a_standalone_export_carries_the_quill_beside_the_workspace() {
     assert!(has("packages/local/quillmark-helper/0.2.0/lib.typ"));
     assert!(!has("packages/vendor-x/lib.typ"));
 }
-
-/// A quill file where the export writes a font is refused, not overwritten.
-#[test]
-fn a_standalone_export_refuses_a_quill_file_at_a_path_it_writes() {
-    let q = quill(
-        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n",
-        &[("plate.typ", b"hi\n"), ("fonts/Roboto.ttf", b"notes")],
-    );
-    let Err(err) = standalone(&q, &serde_json::json!({}), &Default::default()) else {
-        panic!("the export overwrote a quill file");
-    };
-    assert_eq!(
-        err.diagnostics()[0].code.as_deref(),
-        Some("typst::standalone_path")
-    );
-}

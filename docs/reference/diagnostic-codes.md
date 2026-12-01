@@ -222,7 +222,6 @@ Opening a Typst quill and compiling its plate.
 - `typst::plate_missing`
 - `typst::plate_path_invalid`
 - `typst::png_encoding`
-- `typst::standalone_path`
 - `typst::type_error`
 - `typst::unclosed_region`
 - `typst::unknown_font_family`
