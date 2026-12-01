@@ -79,6 +79,8 @@ typst = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-render = "0.15.1"
+# The encoder `typst-render` already carries, named to set its compression.
+png = "0.18"
 typst-svg = "0.15.1"
 
 # Intra-project dependencies

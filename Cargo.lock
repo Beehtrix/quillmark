@@ -2569,6 +2569,7 @@ dependencies = [
  "getrandom 0.4.3",
  "lopdf",
  "miniz_oxide",
+ "png",
  "proptest",
  "quillmark",
  "quillmark-content",

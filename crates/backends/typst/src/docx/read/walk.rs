@@ -1,0 +1,651 @@
+//! The walk over a page's frames: what each tag opens and each item inks.
+
+use super::geom::{
+    EMBEDDINGS, ink_box, justified, needs_raster, rgb, shaped_rtl, tracking, transformed,
+    unshaped_advance,
+};
+use super::hints::length;
+use super::kinds::{cell_style, node_kind, smart_index};
+use super::{HINT, Key, Open, Reader};
+use crate::tags::{marker, relocated};
+use quillmark_docx::layout::{
+    ArtifactKind, FontFace, Geometry, ImageFormat, ItemKind, NodeId, NodeKind, PointHint, Rect,
+    Shape, TextRun,
+};
+use quillmark_docx::notice::Code;
+use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
+use typst::introspection::{Introspector, Location, Tag};
+use typst::layout::{
+    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, Point, Sides as TSides, Size,
+    Transform,
+};
+use typst::math::EquationElem;
+use typst::model::{
+    Destination, FootnoteBody, FootnoteElem, LinkElem, LinkTarget, TableCell, TableElem,
+};
+use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
+use typst::text::{RawLine, StandardAxes};
+use typst::visualize::{ExchangeFormat, ImageKind, Paint, RasterFormat};
+
+/// The `Cell` node of a table or grid cell, whose elements share these
+/// fields.
+macro_rules! cell_kind {
+    ($cell:expr, $header:expr, $size:expr) => {{
+        let (fill, inset, borders) = cell_style(
+            $cell.inset.get(StyleChain::default()),
+            $cell.fill.get_ref(StyleChain::default()),
+            &$cell.stroke.get_cloned(StyleChain::default()),
+            $size,
+        );
+        NodeKind::Cell {
+            col: smart_index($cell.x.get(StyleChain::default())),
+            row: smart_index($cell.y.get(StyleChain::default())),
+            colspan: $cell.colspan.get(StyleChain::default()).get() as u32,
+            rowspan: $cell.rowspan.get(StyleChain::default()).get() as u32,
+            header: $header,
+            breakable: $cell.breakable.get(StyleChain::default()).unwrap_or(true),
+            fill,
+            inset,
+            borders,
+        }
+    }};
+}
+
+const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
+
+impl Reader<'_> {
+    /// A picture of `item`'s ink in place: whether one was made, or `None`
+    /// when no ink of it shows on the page.
+    pub(super) fn raster(&mut self, item: &FrameItem, pos: Point, ts: Transform) -> Option<bool> {
+        let made = self.picture(item, pos, ts, None, None)?;
+        Some(made.map(|kind| self.ink(kind)).is_some())
+    }
+
+    /// A picture of `item`'s ink on the page, at 300 dpi or at the density
+    /// that keeps its longer side within a PNG render's, and across `span`
+    /// when one is given: `None` when no ink of it shows on the page, and
+    /// `Some(None)` when it could not be drawn.
+    pub(super) fn picture(
+        &mut self,
+        item: &FrameItem,
+        pos: Point,
+        ts: Transform,
+        alt: Option<String>,
+        span: Option<(f64, f64)>,
+    ) -> Option<Option<ItemKind>> {
+        if self.top().is_none() || self.hidden() {
+            return None;
+        }
+        let [w, h] = self.out.pages[self.page as usize].size;
+        let rect = ink_box(item, pos, ts).map(|r| {
+            let (x0, x1) = span.map_or((r.x0, r.x1), |(a, b)| (a.min(r.x0), b.max(r.x1)));
+            Rect {
+                x0: x0.max(0.0),
+                y0: r.y0.max(0.0),
+                x1: x1.min(w),
+                y1: r.y1.min(h),
+            }
+        })?;
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return None;
+        }
+        let mut inner = Frame::soft(Size::zero());
+        inner.push(pos, item.clone());
+        let mut group = GroupItem::new(inner);
+        group.transform = Transform::translate(Abs::pt(-rect.x0), Abs::pt(-rect.y0)).pre_concat(ts);
+        let mut frame = Frame::hard(Size::new(Abs::pt(rect.width()), Abs::pt(rect.height())));
+        frame.push(Point::zero(), FrameItem::Group(group));
+        let page = typst_layout::Page {
+            frame,
+            bleed: TSides::default(),
+            fill: Smart::Custom(None),
+            numbering: None,
+            supplement: Content::empty(),
+            number: 1,
+        };
+        let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
+        let scale = (300.0_f64 / 72.0).min(side / rect.width().max(rect.height()));
+        // A raster the size of a page spends most of its time in the encoder,
+        // so it trades file size for a faster level; a small one, which a
+        // document can hold thousands of, keeps the smaller file.
+        let pixels = rect.width() * rect.height() * scale * scale;
+        let compression = if pixels > LARGE_RASTER_PIXELS {
+            png::Compression::Fast
+        } else {
+            png::Compression::Balanced
+        };
+        let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
+            return Some(None);
+        };
+        let image = self.image(ImageFormat::Png, &png);
+        self.tally.count(Code::Rasterized, "", 1);
+        Some(Some(ItemKind::Raster { image, rect, alt }))
+    }
+
+    /// Carries the equation `eq` as one picture of everything painted
+    /// between its start tag at `at` and its end tag in `rest`, as wide as
+    /// its advance when it is inline. A display equation's picture is held
+    /// for the block that shows it. An equation whose end tag lies in
+    /// another frame is left to be read as text.
+    pub(super) fn equation(
+        &mut self,
+        eq: &Packed<EquationElem>,
+        at: Point,
+        rest: &[(Point, FrameItem)],
+        ts: Transform,
+    ) {
+        if self.in_raster > 0 || self.top().is_none() || self.hidden() {
+            return;
+        }
+        let Some(loc) = eq.location() else { return };
+        let end = rest
+            .iter()
+            .position(|(_, item)| matches!(item, FrameItem::Tag(Tag::End(l, ..)) if *l == loc));
+        let Some(end) = end else {
+            self.tally.count(Code::EquationText, "", 1);
+            return;
+        };
+        let mut inner = Frame::soft(Size::zero());
+        for (pos, item) in &rest[..end] {
+            inner.push(*pos, item.clone());
+        }
+        let group = FrameItem::Group(GroupItem::new(inner));
+        let span = (!eq.block.get(StyleChain::default())).then(|| {
+            (
+                at.transform(ts).x.to_pt(),
+                rest[end].0.transform(ts).x.to_pt(),
+            )
+        });
+        let source = eq.span().id().and_then(|id| {
+            let source = self.world.source(id).ok()?;
+            let range = source.find(eq.span())?.range();
+            Some(source.text()[range].trim_matches('$').trim().to_string())
+        });
+        let alt = eq
+            .alt
+            .get_cloned(StyleChain::default())
+            .map(|a| a.to_string())
+            .or(source)
+            .unwrap_or_else(|| eq.body.plain_text().to_string());
+        match self.picture(&group, Point::zero(), ts, Some(alt), span) {
+            Some(Some(kind)) => {
+                match span {
+                    Some(_) => self.ink(kind),
+                    None => self.held = Some(kind),
+                }
+                self.in_raster += 1;
+                self.equations.push(loc);
+            }
+            Some(None) => self.tally.count(Code::PictureFailed, "", 1),
+            None => {}
+        }
+    }
+
+    /// Places the held picture of a display equation in the innermost open
+    /// node. The walk is inside that picture then, so the raster guard of
+    /// [`Self::ink_under`] does not apply.
+    pub(super) fn place_held(&mut self) {
+        if let (Some(kind), Some(node)) = (self.held.take(), self.top()) {
+            self.add_item(node, kind);
+        }
+    }
+
+    pub(super) fn walk(&mut self, frame: &Frame, ts: Transform) {
+        let items = frame.items().as_slice();
+        for (i, (pos, item)) in items.iter().enumerate() {
+            match item {
+                FrameItem::Group(group) => {
+                    let raster = self.in_raster == 0
+                        && needs_raster(group, ts)
+                        && match self.raster(item, *pos, ts) {
+                            Some(false) => {
+                                self.tally.count(Code::PictureFailed, "", 1);
+                                false
+                            }
+                            _ => true,
+                        };
+                    if raster {
+                        self.in_raster += 1;
+                    }
+                    let ts = ts
+                        .pre_concat(Transform::translate(pos.x, pos.y))
+                        .pre_concat(group.transform);
+                    let separator = group.parent.is_none()
+                        && matches!(items.get(i + 1), Some((_, FrameItem::Group(next)))
+                            if next.parent.is_some_and(|p| self.flow.elements().get_by_loc(&p.location)
+                                .is_some_and(|e| e.is::<FootnoteElem>())));
+                    let inner_notes = self.before_notes || separator;
+                    let outer_notes = std::mem::replace(&mut self.before_notes, inner_notes);
+                    let barrier = group
+                        .parent
+                        .map(|p| p.location)
+                        .filter(|&l| relocated(self.flow, l));
+                    match barrier {
+                        Some(loc) => {
+                            let node = self.by_loc.get(&loc).copied().unwrap_or(0);
+                            let outer = std::mem::replace(
+                                &mut self.stack,
+                                vec![Open {
+                                    key: Key::Elem(loc),
+                                    node: Some(node),
+                                    hidden: false,
+                                }],
+                            );
+                            self.walk(&group.frame, ts);
+                            self.stack = outer;
+                        }
+                        None => match group.parent.map(|p| p.location) {
+                            Some(loc) => self.logical_child(loc, &group.frame, ts),
+                            None => self.walk(&group.frame, ts),
+                        },
+                    }
+                    self.before_notes = outer_notes;
+                    if raster {
+                        self.in_raster -= 1;
+                    }
+                }
+                FrameItem::Tag(Tag::Start(elem, _)) => {
+                    if let Some(eq) = elem.to_packed::<EquationElem>() {
+                        self.equation(eq, *pos, &items[i + 1..], ts);
+                    }
+                    let open = self.stack.len();
+                    self.start(elem, pos.transform(ts));
+                    if self.held.is_some() && self.stack.len() > open {
+                        self.place_held();
+                    }
+                }
+                FrameItem::Tag(Tag::End(loc, ..)) => {
+                    if self.equations.last() == Some(loc) {
+                        self.place_held();
+                        self.equations.pop();
+                        self.in_raster -= 1;
+                    }
+                    if let Some(i) = self.saved.iter().rposition(|(l, _)| l == loc) {
+                        self.stack = self.saved.remove(i).1;
+                        self.saved.truncate(i);
+                    } else {
+                        self.close(*loc);
+                    }
+                }
+                FrameItem::Text(text) => {
+                    if self.top().is_none() || self.hidden() {
+                        continue;
+                    }
+                    let info = text.font.info();
+                    let axis = |tag| {
+                        text.font
+                            .variations()
+                            .0
+                            .iter()
+                            .find(|(t, _)| *t == tag)
+                            .map(|(_, v)| v.0 as f64)
+                    };
+                    let weight =
+                        axis(StandardAxes::WGHT).unwrap_or(info.variant.weight.to_number() as f64);
+                    let bold = weight >= 600.0;
+                    let italic = axis(StandardAxes::ITAL).map_or_else(
+                        || {
+                            axis(StandardAxes::SLNT).map_or(
+                                !matches!(info.variant.style, typst::text::FontStyle::Normal),
+                                |s| s != 0.0,
+                            )
+                        },
+                        |i| i >= 0.5,
+                    );
+                    let family = info.family.clone();
+                    let monospace = info.flags.contains(typst::text::FontFlags::MONOSPACE);
+                    let next = self.out.fonts.len();
+                    let font = *self
+                        .fonts
+                        .entry((family.clone(), bold, italic))
+                        .or_insert(next);
+                    if font == next {
+                        self.out.fonts.push(FontFace {
+                            family,
+                            bold,
+                            italic,
+                            monospace,
+                        });
+                    }
+                    if !self.edges.is_empty() {
+                        self.resolve_edges(text);
+                    }
+                    let scale = ts.sy.get().abs();
+                    let size = text.size.to_pt() * scale;
+                    let width: f64 = text
+                        .glyphs
+                        .iter()
+                        .map(|g| g.x_advance.at(text.size).to_pt())
+                        .sum::<f64>()
+                        * scale;
+                    let tracking = tracking(text);
+                    let natural: f64 = (text
+                        .glyphs
+                        .iter()
+                        .map(|g| unshaped_advance(text, g).at(text.size).to_pt())
+                        .sum::<f64>()
+                        + tracking.unwrap_or(0.0) * text.glyphs.len().saturating_sub(1) as f64)
+                        * scale;
+                    let origin = pos.transform(ts);
+                    let run = ItemKind::Text(TextRun {
+                        origin: [origin.x.to_pt(), origin.y.to_pt()],
+                        text: text.text.as_str().replace(EMBEDDINGS, ""),
+                        font,
+                        size,
+                        fill: rgb(&text.fill),
+                        width,
+                        natural,
+                        tracking: tracking.map(|t| t * scale),
+                        justified: justified(text, tracking.unwrap_or(0.0)),
+                        lang: Some(match &text.region {
+                            Some(region) => format!("{}-{}", text.lang.as_str(), region.as_str()),
+                            None => text.lang.as_str().to_string(),
+                        }),
+                        rtl: shaped_rtl(text),
+                    });
+                    match self.toc_page() {
+                        Some(page) => self.ink_under(page, run),
+                        None => self.ink(run),
+                    }
+                }
+                FrameItem::Shape(shape, _) => {
+                    if self.top().is_none() || self.hidden() || self.in_raster > 0 {
+                        continue;
+                    }
+                    let flat = |p: &Paint| matches!(p, Paint::Solid(_));
+                    if matches!(shape.geometry, typst::visualize::Geometry::Curve(_))
+                        || shape.fill.as_ref().is_some_and(|p| !flat(p))
+                        || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
+                    {
+                        self.raster(item, *pos, ts);
+                        continue;
+                    }
+                    let bb = shape.geometry.bbox(shape.stroke.as_ref());
+                    let rect = transformed(*pos, bb.min, bb.max, ts);
+                    let geometry = match shape.geometry {
+                        typst::visualize::Geometry::Line(to) => Geometry::Line {
+                            rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
+                                && to.y.to_pt() != 0.0,
+                            horizontal: to.y.to_pt() == 0.0 && ts.ky.get() == 0.0,
+                        },
+                        _ => Geometry::Rect,
+                    };
+                    self.ink(ItemKind::Shape(Shape {
+                        rect,
+                        geometry,
+                        fill: shape.fill.as_ref().map(rgb),
+                        stroke: shape
+                            .stroke
+                            .as_ref()
+                            .map(|s| (s.thickness.to_pt(), rgb(&s.paint))),
+                    }));
+                }
+                FrameItem::Image(image, size, _) => {
+                    if self.top().is_none() || self.hidden() {
+                        continue;
+                    }
+                    if self.in_raster > 0 {
+                        continue;
+                    }
+                    let format = match image.kind() {
+                        ImageKind::Raster(raster) => match raster.format() {
+                            RasterFormat::Exchange(ExchangeFormat::Png) => {
+                                Some((ImageFormat::Png, raster))
+                            }
+                            RasterFormat::Exchange(ExchangeFormat::Jpg) => {
+                                Some((ImageFormat::Jpeg, raster))
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let Some((format, raster)) = format else {
+                        self.raster(item, *pos, ts);
+                        continue;
+                    };
+                    let id = self.image(format, raster.data());
+                    let rect = transformed(*pos, Point::zero(), size.to_point(), ts);
+                    self.ink(ItemKind::Image {
+                        image: id,
+                        rect,
+                        alt: image.alt().map(str::to_string),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Walks a fragment of the element at `loc` that Typst laid out apart
+    /// from its tags, as it does a table cell broken across pages: under
+    /// that element's node, with what the previous fragment left open
+    /// reopened, and what this one leaves open kept for the next.
+    pub(super) fn logical_child(&mut self, loc: Location, frame: &Frame, ts: Transform) {
+        let repeated = self
+            .flow
+            .elements()
+            .get_by_loc(&loc)
+            .and_then(|e| {
+                e.to_packed::<TableCell>()
+                    .map(|c| c.is_repeated.get(StyleChain::default()))
+            })
+            .unwrap_or(false);
+        let node = match self.by_loc.get(&loc) {
+            _ if repeated => None,
+            Some(&n) => Some(n),
+            None => return self.walk(frame, ts),
+        };
+        let at = self.stack.len();
+        self.push(Key::Elem(loc), node, false);
+        if let Some(rest) = self.unfinished.remove(&loc) {
+            self.stack.extend(rest);
+        }
+        self.walk(frame, ts);
+        if self.stack.get(at).is_some_and(|o| o.key == Key::Elem(loc)) {
+            let rest = self.stack.split_off(at + 1);
+            if !rest.is_empty() {
+                self.unfinished.insert(loc, rest);
+            }
+            self.stack.truncate(at);
+        }
+    }
+
+    /// The footnote a `footnote(<label>)` repeats, through any chain of
+    /// repeats.
+    pub(super) fn declaration(&self, f: &Packed<FootnoteElem>) -> Option<Location> {
+        let mut f = f.clone();
+        for _ in 0..64 {
+            let FootnoteBody::Reference(label) = f.body else {
+                return f.location();
+            };
+            f = self
+                .flow
+                .query_label(label)
+                .ok()?
+                .to_packed::<FootnoteElem>()?
+                .clone();
+        }
+        None
+    }
+
+    pub(super) fn add_cell(&mut self, kind: NodeKind, loc: Location, at: Point) {
+        let node = self.add_node(kind);
+        self.origins.insert(node, (self.page, at));
+        self.by_loc.insert(loc, node);
+        self.push(Key::Elem(loc), Some(node), false);
+    }
+
+    pub(super) fn start(&mut self, elem: &Content, at: Point) {
+        if let Some(d) = marker(elem, HINT) {
+            if !self.hidden() {
+                self.hint(&d, at);
+            }
+            return;
+        }
+        let Some(loc) = elem.location() else { return };
+        self.flush_cut();
+        if let Some(artifact) = elem.to_packed::<ArtifactElem>() {
+            let kind = match artifact.kind.get(StyleChain::default()) {
+                typst::pdf::ArtifactKind::Header => ArtifactKind::Header,
+                typst::pdf::ArtifactKind::Footer => ArtifactKind::Footer,
+                typst::pdf::ArtifactKind::Watermark => ArtifactKind::Background,
+                typst::pdf::ArtifactKind::PageNumber => ArtifactKind::PageNumber,
+                _ if self.before_notes => ArtifactKind::FootnoteSeparator,
+                _ => ArtifactKind::Other,
+            };
+            if kind == ArtifactKind::PageNumber && self.top().is_some() {
+                let node = self.add_node(NodeKind::PageNumber);
+                self.push(Key::Elem(loc), Some(node), false);
+                return;
+            }
+            let node = self.add_node_under(0, NodeKind::Artifact { kind });
+            let outer = std::mem::take(&mut self.stack);
+            self.saved.push((loc, outer));
+            self.push(Key::Elem(loc), Some(node), false);
+            return;
+        }
+        if elem.is::<HideElem>() {
+            let node = self.top();
+            self.push(Key::Elem(loc), node, true);
+            return;
+        }
+        if let Some(f) = elem.to_packed::<FootnoteElem>() {
+            let declared = self.declaration(f).unwrap_or(loc);
+            let note = match self.by_loc.get(&declared) {
+                Some(&n) => n,
+                None => {
+                    let n = self.add_node_under(0, NodeKind::Footnote);
+                    self.by_loc.insert(declared, n);
+                    n
+                }
+            };
+            if !self.hidden() {
+                self.ink(ItemKind::Mark(PointHint::FootnoteRef { note }));
+            }
+            self.push(Key::Elem(loc), None, false);
+            return;
+        }
+        if let Some(cell) = elem.to_packed::<TableCell>() {
+            if cell.is_repeated.get(StyleChain::default()) {
+                self.push(Key::Elem(loc), None, false);
+                return;
+            }
+            let header = matches!(
+                cell.kind.get(StyleChain::default()),
+                typst::foundations::Smart::Custom(TableCellKind::Header(..))
+            );
+            let kind = cell_kind!(cell, header, self.text_size());
+            self.add_cell(kind, loc, at);
+            return;
+        }
+        if let Some(cell) = elem.to_packed::<GridCell>() {
+            let kind = cell_kind!(cell, false, self.text_size());
+            self.add_cell(kind, loc, at);
+            return;
+        }
+        if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
+            if matches!(m.kind, PdfMarkerTagKind::Label)
+                && self
+                    .top()
+                    .is_some_and(|n| matches!(self.out.nodes[n].kind, NodeKind::Footnote))
+            {
+                let node = self.add_node(NodeKind::ListLabel);
+                self.push(Key::Elem(loc), Some(node), false);
+                return;
+            }
+        }
+        if elem
+            .to_packed::<LinkElem>()
+            .is_some_and(|link| !matches!(link.dest, LinkTarget::Dest(Destination::Url(_))))
+            && self.top().is_some()
+            && self.in_raster == 0
+            && !self.hidden()
+            && self.toc_entry().is_none()
+        {
+            self.tally.count(Code::LinkInternal, "", 1);
+        }
+        if elem.is::<RawLine>() {
+            let in_raw = self
+                .stack
+                .iter()
+                .filter_map(|o| o.node)
+                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw));
+            if in_raw && self.top().is_some() {
+                let node = self.add_node(NodeKind::RawLine);
+                self.push(Key::Elem(loc), Some(node), false);
+            }
+            return;
+        }
+        let list = self.list_kind(elem);
+        let Some(kind) = list.or_else(|| node_kind(elem)) else {
+            return;
+        };
+        if self.top().is_none() {
+            self.push(Key::Elem(loc), None, false);
+            return;
+        }
+        let node = self.add_node(kind);
+        let sizing = elem
+            .to_packed::<TableElem>()
+            .map(|t| t.columns.get_ref(StyleChain::default()).0.to_vec())
+            .or_else(|| {
+                elem.to_packed::<GridElem>()
+                    .map(|g| g.columns.get_ref(StyleChain::default()).0.to_vec())
+            });
+        if let Some(sizing) = sizing {
+            let size = self.text_size();
+            self.sizings.insert(node, (sizing, size));
+        }
+        self.by_loc.insert(loc, node);
+        self.push(Key::Elem(loc), Some(node), false);
+    }
+
+    /// The text size the innermost block or paragraph probe recorded, else
+    /// the page's.
+    pub(super) fn text_size(&self) -> f64 {
+        self.stack
+            .iter()
+            .rev()
+            .filter_map(|o| o.node)
+            .find_map(|n| match &self.out.nodes[n].kind {
+                NodeKind::Block { style, .. } => Some(style.size),
+                NodeKind::Par { style: Some(s), .. } => Some(s.size),
+                _ => None,
+            })
+            .unwrap_or(self.page_text)
+    }
+
+    /// The text edges of the open par and block nodes still waiting for a
+    /// face, from `text`'s.
+    pub(super) fn resolve_edges(&mut self, text: &typst::text::TextItem) {
+        let open: Vec<NodeId> = self.stack.iter().filter_map(|o| o.node).collect();
+        for n in open {
+            let Some((top, bottom)) = self.edges.remove(&n) else {
+                continue;
+            };
+            let m = text.font.metrics();
+            let size = text.size.to_pt();
+            let edge = |v: &Value, above: bool| -> f64 {
+                let em = |e: typst::layout::Em| e.get() * size;
+                match v {
+                    Value::Str(s) => match s.as_str() {
+                        "ascender" | "bounds" if above => em(m.ascender),
+                        "cap-height" => em(m.cap_height),
+                        "x-height" => em(m.x_height),
+                        "descender" | "bounds" => -em(m.descender),
+                        _ => 0.0,
+                    },
+                    v => length(v, size).unwrap_or(0.0),
+                }
+            };
+            let (t, b) = (edge(&top, true), edge(&bottom, false));
+            match &mut self.out.nodes[n].kind {
+                NodeKind::Par { style: Some(s), .. } | NodeKind::Block { style: s, .. } => {
+                    s.top_edge = t;
+                    s.bottom_edge = b;
+                }
+                _ => {}
+            }
+        }
+    }
+}

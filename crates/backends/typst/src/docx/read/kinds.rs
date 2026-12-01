@@ -1,0 +1,274 @@
+//! The layout node an element's start tag opens.
+
+use super::Reader;
+use super::geom::rgb;
+use quillmark_docx::layout::{Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
+use quillmark_docx::notice::Code;
+use typst::foundations::{Content, Smart, StyleChain};
+use typst::layout::{
+    Alignment, GridElem, HAlignment, Length, PlaceElem, Sides as TSides, VAlignment,
+};
+use typst::model::{
+    Destination, EmphElem, EnumElem, FigureCaption, FigureElem, HeadingElem, LinkElem, LinkTarget,
+    ListElem, ListMarker, Numbering, OutlineElem, OutlineEntry, ParElem, QuoteElem, StrongElem,
+    TableElem,
+};
+use typst::pdf::{PdfMarkerTag, PdfMarkerTagKind};
+use typst::text::{HighlightElem, RawElem, StrikeElem, SubElem, SuperElem, UnderlineElem};
+use typst::visualize::Paint;
+
+impl Reader<'_> {
+    /// How many lists of the kind `pred` accepts enclose the walk.
+    pub(super) fn depth(&self, pred: impl Fn(&Marker) -> bool) -> usize {
+        self.stack
+            .iter()
+            .filter_map(|o| o.node)
+            .filter(|&n| matches!(&self.out.nodes[n].kind, NodeKind::List { marker, .. } if pred(marker)))
+            .count()
+    }
+
+    /// A list's marker from its own fields at its nesting depth.
+    pub(super) fn list_kind(&mut self, elem: &Content) -> Option<NodeKind> {
+        let styles = StyleChain::default();
+        let end = |a: Alignment| matches!(a.x(), Some(HAlignment::Right | HAlignment::End));
+        if let Some(list) = elem.to_packed::<ListElem>() {
+            let depth = self.depth(|m| matches!(m, Marker::Bullet(_)));
+            let glyph = match list.marker.get_ref(styles) {
+                ListMarker::Content(v) if !v.is_empty() => v[depth % v.len()].plain_text(),
+                _ => Default::default(),
+            };
+            let glyph = if glyph.trim().is_empty() {
+                self.tally.raise(Code::BulletReplaced, "");
+                "\u{2022}".to_string()
+            } else {
+                glyph.trim().to_string()
+            };
+            return Some(NodeKind::List {
+                marker: Marker::Bullet(glyph),
+                label_end: end(list.marker_align.get(styles)),
+            });
+        }
+        let list = elem.to_packed::<EnumElem>()?;
+        let depth = self.depth(|m| !matches!(m, Marker::Bullet(_)));
+        let start = match list.start.get(styles) {
+            typst::foundations::Smart::Custom(n) => n,
+            typst::foundations::Smart::Auto => 1,
+        };
+        let numbers: Vec<Option<u64>> = list
+            .children
+            .iter()
+            .map(|item| item.number.get(styles).custom())
+            .collect();
+        let start = numbers.first().copied().flatten().unwrap_or(start);
+        let counted = numbers
+            .iter()
+            .zip(start..)
+            .all(|(n, at)| n.is_none_or(|n| n == at));
+        let marker = match list.numbering.get_ref(styles) {
+            Numbering::Pattern(p) if counted && !list.reversed.get(styles) => {
+                let format = |sys: &dyn Fn() -> Option<&'static str>| match sys() {
+                    Some("1") => Some(NumberFormat::Decimal),
+                    Some("a") => Some(NumberFormat::LowerLetter),
+                    Some("A") => Some(NumberFormat::UpperLetter),
+                    Some("i") => Some(NumberFormat::LowerRoman),
+                    Some("I") => Some(NumberFormat::UpperRoman),
+                    _ => None,
+                };
+                let piece = |k: usize| {
+                    let (prefix, sys) = &p.pieces[k.min(p.pieces.len() - 1)];
+                    Some((prefix.to_string(), format(&|| sys.shorthand())?))
+                };
+                let counters: Option<Vec<(String, NumberFormat)>> = if list.full.get(styles) {
+                    (0..=depth).map(piece).collect()
+                } else {
+                    piece(depth).map(|(_, f)| {
+                        let prefix = p.pieces.first().map(|(s, _)| s.to_string());
+                        vec![(prefix.unwrap_or_default(), f)]
+                    })
+                };
+                match counters {
+                    Some(counters) if !p.pieces.is_empty() => Marker::Numbered {
+                        counters,
+                        suffix: p.suffix.to_string(),
+                        start,
+                    },
+                    _ => Marker::Printed,
+                }
+            }
+            _ => Marker::Printed,
+        };
+        if marker == Marker::Printed {
+            self.tally.raise(Code::NumbersPrinted, "");
+        }
+        Some(NodeKind::List {
+            marker,
+            label_end: end(list.number_align.get(styles)),
+        })
+    }
+}
+
+pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
+    let styles = StyleChain::default();
+    if let Some(par) = elem.to_packed::<ParElem>() {
+        let ind = |v: Length| v.abs.to_pt();
+        return Some(NodeKind::Par {
+            justify: par.justify.get(styles),
+            first_line: ind(par.first_line_indent.get(styles).amount()),
+            hanging: ind(par.hanging_indent.get(styles)),
+            style: None,
+            left: None,
+        });
+    }
+    if let Some(h) = elem.to_packed::<HeadingElem>() {
+        let level = match h.level.get(styles) {
+            typst::foundations::Smart::Custom(l) => l.get(),
+            typst::foundations::Smart::Auto => h.depth.get(styles).get() + h.offset.get(styles),
+        };
+        return Some(NodeKind::Heading {
+            level: level.min(9) as u8,
+            outlined: h.outlined.get(styles),
+            numbered: h.numbering.get_ref(styles).is_some(),
+        });
+    }
+    if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
+        return match m.kind {
+            PdfMarkerTagKind::ListItemLabel => Some(NodeKind::ListLabel),
+            PdfMarkerTagKind::ListItemBody | PdfMarkerTagKind::TermsItemBody => {
+                Some(NodeKind::ListBody)
+            }
+            _ => None,
+        };
+    }
+    if let Some(link) = elem.to_packed::<LinkElem>() {
+        return match &link.dest {
+            LinkTarget::Dest(Destination::Url(url)) => Some(NodeKind::Link {
+                url: url.as_str().to_string(),
+            }),
+            _ => None,
+        };
+    }
+    if let Some(place) = elem.to_packed::<PlaceElem>() {
+        let valign = match place.alignment.get(styles) {
+            typst::foundations::Smart::Custom(a) => match a.y() {
+                Some(VAlignment::Top) => Some(VAlign::Top),
+                Some(VAlignment::Horizon) => Some(VAlign::Horizon),
+                Some(VAlignment::Bottom) => Some(VAlign::Bottom),
+                None => None,
+            },
+            typst::foundations::Smart::Auto => None,
+        };
+        return Some(NodeKind::Place {
+            float: place.float.get(styles),
+            valign,
+        });
+    }
+    let kind = if elem.is::<StrongElem>() {
+        NodeKind::Strong
+    } else if elem.is::<EmphElem>() {
+        NodeKind::Emph
+    } else if elem.is::<UnderlineElem>() {
+        NodeKind::Underline
+    } else if elem.is::<StrikeElem>() {
+        NodeKind::Strike
+    } else if let Some(h) = elem.to_packed::<HighlightElem>() {
+        NodeKind::Highlight {
+            fill: h
+                .fill
+                .get_ref(styles)
+                .as_ref()
+                .map_or(Rgb(255, 255, 0), rgb),
+        }
+    } else if elem.is::<SubElem>() {
+        NodeKind::Sub
+    } else if elem.is::<SuperElem>() {
+        NodeKind::Super
+    } else if elem.is::<TableElem>() || elem.is::<GridElem>() {
+        NodeKind::Table {
+            columns: Vec::new(),
+            content_sized: Vec::new(),
+            rows: Vec::new(),
+            header_rows: 0,
+            grid: elem.is::<GridElem>(),
+        }
+    } else if let Some(o) = elem.to_packed::<OutlineElem>() {
+        NodeKind::Toc {
+            depth: o.depth.get(styles).map(|d| d.get().min(9) as u8),
+        }
+    } else if let Some(e) = elem.to_packed::<OutlineEntry>() {
+        NodeKind::TocEntry {
+            level: e.level.get().min(9) as u8,
+        }
+    } else if elem
+        .to_packed::<QuoteElem>()
+        .is_some_and(|q| q.block.get(styles))
+    {
+        NodeKind::Quote
+    } else if elem
+        .to_packed::<RawElem>()
+        .is_some_and(|r| r.block.get(styles))
+    {
+        NodeKind::Raw
+    } else if elem.is::<FigureElem>() {
+        NodeKind::Figure
+    } else if elem.is::<FigureCaption>() {
+        NodeKind::Caption
+    } else {
+        return None;
+    };
+    Some(kind)
+}
+
+pub(super) fn smart_index(v: typst::foundations::Smart<usize>) -> u32 {
+    match v {
+        typst::foundations::Smart::Custom(i) => i as u32,
+        typst::foundations::Smart::Auto => 0,
+    }
+}
+
+/// A cell's fill, inset and strokes from its resolved fields; an `em`
+/// resolves at `size`.
+pub(super) fn cell_style(
+    inset: Smart<TSides<Option<typst::layout::Rel<Length>>>>,
+    fill: &Smart<Option<Paint>>,
+    stroke: &TSides<Option<Option<std::sync::Arc<typst::visualize::Stroke>>>>,
+    size: f64,
+) -> (Option<Rgb>, Sides, [Option<(f64, Rgb)>; 4]) {
+    let len = |l: Length| l.abs.to_pt() + l.em.get() * size;
+    let inset = match inset {
+        Smart::Custom(i) => {
+            let side = |v: Option<typst::layout::Rel<Length>>| v.map_or(0.0, |r| len(r.abs));
+            Sides {
+                top: side(i.top),
+                right: side(i.right),
+                bottom: side(i.bottom),
+                left: side(i.left),
+            }
+        }
+        Smart::Auto => Sides::default(),
+    };
+    let fill = match fill {
+        Smart::Custom(Some(p)) => Some(rgb(p)),
+        _ => None,
+    };
+    let side = |v: &Option<Option<std::sync::Arc<typst::visualize::Stroke>>>| match v {
+        Some(Some(s)) => {
+            let width = match s.thickness {
+                Smart::Custom(l) => len(l),
+                Smart::Auto => 1.0,
+            };
+            let color = match &s.paint {
+                Smart::Custom(p) => rgb(p),
+                Smart::Auto => Rgb(0, 0, 0),
+            };
+            Some((width, color))
+        }
+        _ => None,
+    };
+    let borders = [
+        side(&stroke.top),
+        side(&stroke.right),
+        side(&stroke.bottom),
+        side(&stroke.left),
+    ];
+    (fill, inset, borders)
+}

@@ -30,13 +30,32 @@ pub(crate) fn render_options(pixel_per_pt: f32) -> RenderOptions {
     }
 }
 
-/// Rasterizes `page` to non-premultiplied RGBA, row-major. Only non-opaque
-/// pixels are demultiplied, with tiny-skia's own rounding.
+/// `page` as a PNG at `pixel_per_pt`, compressed at `compression`.
+pub(crate) fn render_png(
+    page: &Page,
+    pixel_per_pt: f32,
+    compression: png::Compression,
+) -> Result<Vec<u8>, png::EncodingError> {
+    let (width, height, rgba) = render_rgba(page, pixel_per_pt);
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(compression);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&rgba)?;
+    writer.finish()?;
+    Ok(out)
+}
+
+/// Rasterizes `page` to non-premultiplied RGBA, row-major. Only pixels that
+/// are neither opaque nor clear are demultiplied, with tiny-skia's own
+/// rounding.
 pub(crate) fn render_rgba(page: &Page, pixel_per_pt: f32) -> (u32, u32, Vec<u8>) {
     let mut pixmap = typst_render::render(page, &render_options(pixel_per_pt));
     for i in 0..pixmap.pixels().len() {
         let px = pixmap.pixels()[i];
-        if !px.is_opaque() {
+        if !px.is_opaque() && px.alpha() != 0 {
             let c = px.demultiply();
             pixmap.data_mut()[i * 4..i * 4 + 4].copy_from_slice(&[
                 c.red(),
@@ -236,7 +255,6 @@ pub(crate) fn render_document_pages(
         }
         OutputFormat::Png => {
             let scale = quillmark_core::backend::raster_scale(ppi)?;
-            let opts = render_options(scale);
             // The longest page passing clears every page, and the ppi its
             // refusal names fits them all.
             if let Some(longest) = selected_indices
@@ -249,10 +267,13 @@ pub(crate) fn render_document_pages(
             let mut artifacts = Vec::with_capacity(selected_indices.len());
             for idx in selected_indices {
                 let page = &document.pages()[idx];
-                let pixmap = typst_render::render(page, &opts);
-                let png_data = pixmap.encode_png().map_err(|e| {
-                    RenderError::coded("typst::png_encoding", format!("PNG encoding failed: {e}"))
-                })?;
+                let png_data =
+                    render_png(page, scale, png::Compression::Balanced).map_err(|e| {
+                        RenderError::coded(
+                            "typst::png_encoding",
+                            format!("PNG encoding failed: {e}"),
+                        )
+                    })?;
                 artifacts.push(Artifact::new(png_data, OutputFormat::Png));
             }
             Ok(RenderResult::new(artifacts, OutputFormat::Png))
@@ -282,6 +303,54 @@ pub(crate) fn render_document_pages(
             result.warnings = warnings;
             result.warnings.extend(stamped.warnings);
             Ok(result)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use typst::foundations::{Content, Smart};
+    use typst::layout::{Abs, Frame, FrameItem, Point, Sides, Size};
+    use typst::syntax::Span;
+    use typst::visualize::{Color, Geometry};
+
+    use super::*;
+
+    fn pixels(png: &[u8]) -> Vec<u8> {
+        let mut reader = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .expect("a PNG");
+        let mut out = vec![0; reader.output_buffer_size().expect("a size")];
+        reader.next_frame(&mut out).expect("a frame");
+        out
+    }
+
+    #[test]
+    fn a_page_encodes_to_the_pixels_the_renderer_draws() {
+        let side = Abs::pt(24.0);
+        let mut frame = Frame::hard(Size::new(side, side));
+        for (at, alpha) in [(2.0, 255), (8.0, 128), (14.0, 3)] {
+            let fill = Color::from_u8(200, 40, 90, alpha);
+            let square = Geometry::Rect(Size::new(Abs::pt(7.5), Abs::pt(7.5))).filled(fill);
+            frame.push(
+                Point::new(Abs::pt(at), Abs::pt(at)),
+                FrameItem::Shape(square, Span::detached()),
+            );
+        }
+        let page = Page {
+            frame,
+            bleed: Sides::default(),
+            fill: Smart::Custom(None),
+            numbering: None,
+            supplement: Content::empty(),
+            number: 1,
+        };
+        let theirs = typst_render::render(&page, &render_options(3.0))
+            .encode_png()
+            .expect("tiny-skia's PNG");
+        for level in [png::Compression::Fast, png::Compression::Balanced] {
+            let ours = render_png(&page, 3.0, level).expect("a PNG");
+            assert_eq!(pixels(&ours), pixels(&theirs));
         }
     }
 }
