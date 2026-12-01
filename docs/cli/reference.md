@@ -268,9 +268,8 @@ still fail to render, as `typst::file_not_found`:
 
 | The plate reaches | A render | The printed command |
 |---|---|---|
-| A `.typ` module outside `packages/` | Loads it | Loads it |
-| A file under `assets/`, for `image`, `read`, `json` and the like | Loads it | Loads it |
-| Any other file in the quill: `read("data.csv")` beside the plate, or a vendored package's `/packages/<dir>/lib.typ` by its path | Refuses it | Loads it |
+| A file in the quill outside `packages/`: a `.typ` module, or a file for `image`, `read`, `bibliography` and the like | Loads it | Loads it |
+| A vendored package's file by its path, such as `/packages/<dir>/lib.typ` | Refuses it | Loads it |
 | A file the quill's load skips: a symlink, or anything under the quill's own `.git/`, `target/` or `node_modules/` | Refuses it | Loads it |
 | A package the quill does not vendor | Refuses it: Quillmark never downloads a package | Loads it from Typst's package cache, downloading an `@preview` package the cache lacks |
 

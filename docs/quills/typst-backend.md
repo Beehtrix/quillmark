@@ -184,7 +184,7 @@ The renderer is read from the state's final value, so the update may stand anywh
 
 A footnote lowers to Typst's `footnote`, so `#set footnote(..)` and `#set footnote.entry(..)` style it. An equation lowers to Typst math, inline or on its own line, so `#set math.equation(..)` and `#show math.equation: ..` reach it.
 
-Typst sets an equation in `New Computer Modern Math` and lays one out only in a font with a math table. A quill shipping no font of that family has the backend's embedded Noto Sans Math answer to the name, as well as to its own, so equations draw whatever text fonts the quill ships; a plate naming `New Computer Modern Math` gets that sans face. To set them in a math font of its own, a quill bundles it under `assets/fonts/` and names it:
+Typst sets an equation in `New Computer Modern Math` and lays one out only in a font with a math table. A quill shipping no font of that family has the backend's embedded Noto Sans Math answer to the name, as well as to its own, so equations draw whatever text fonts the quill ships; a plate naming `New Computer Modern Math` gets that sans face. To set them in a math font of its own, a quill bundles it and names it:
 
 ```typst
 #show math.equation: set text(font: "Libertinus Math")
@@ -277,7 +277,7 @@ and the failed render carries the warning after that error.
 
 ## Fonts
 
-A quill carries its own fonts. The backend loads every `.ttf`, `.otf`, `.ttc` and `.otc` under `assets/fonts/` and inside vendored `packages/`. A `.ttc` or `.otc` collection loads every face it holds, up to 256; one declaring more loads none and warns `typst::font_collection_skipped`. An asset font wins a family a package also ships. A quill bundling none renders in the embedded Roboto, upright and italic, at any weight from 100 to 900. A character no loaded font covers draws as an empty box, and the render warns `typst::missing_glyph` naming it.
+A quill carries its own fonts. The backend loads every `.ttf`, `.otf`, `.ttc` and `.otc` anywhere in the quill, vendored `packages/` included. A `.ttc` or `.otc` collection loads every face it holds, up to 256; one declaring more loads none and warns `typst::font_collection_skipped`. A font outside `packages/` wins a family a package also ships. A quill bundling none renders in the embedded Roboto, upright and italic, at any weight from 100 to 900. A character no loaded font covers draws as an empty box, and the render warns `typst::missing_glyph` naming it.
 
 An app can add a font library when it builds its engine: `Engine::with_fonts` in Rust, the `fonts` option of `new Engine(..)` in JavaScript, `Engine(fonts=..)` in Python, `--font` on the CLI. Each file is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other format, WOFF and WOFF2 included, fails the engine with `engine::font_unsupported`. The machine's installed fonts are never read, so `#set text(font: "Arial")` names a family the compile cannot find unless the quill ships it.
 
@@ -285,7 +285,7 @@ A library's fonts set only text a writer marks with a family. A plate naming a l
 
 Equations draw in the embedded Noto Sans Math unless the quill ships a math font of its own (see [Footnotes and equations](#footnotes-and-equations)).
 
-To bundle fonts with the quill, drop them in `assets/fonts/`:
+To bundle fonts with the quill, drop them in a folder of it; `assets/fonts/` is the convention:
 
 ```
 my-quill/
@@ -303,9 +303,10 @@ Text a writer sets in a family, a [`qm-span`](../authoring/markdown-syntax.md#fo
 
 ## Images
 
-A plate draws a file under `assets/` by its path, which resolves like an
+A plate draws any file of its quill by its path, which resolves like an
 import's: `"assets/logo.svg"` from a plate at the quill root, `"/assets/logo.svg"`
-from any file.
+from any file. `read`, `json`, `csv` and `bibliography` reach files the same way.
+A vendored package's files are its own: `/packages/..` by path is not found.
 
 ```typst
 #image("/assets/logo.svg", width: 2cm)
