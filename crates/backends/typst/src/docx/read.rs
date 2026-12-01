@@ -26,7 +26,7 @@ use quillmark_docx::layout::{
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
 use typst::foundations::{Content, Dict, Packed, Smart, StyleChain, Value};
-use typst::introspection::{Location, Tag};
+use typst::introspection::{Introspector, Location, Tag};
 use typst::layout::{
     Abs, Alignment, Dir, Frame, FrameItem, GroupItem, HAlignment, Length, Point, Sides as TSides,
     Size, Transform,
@@ -34,9 +34,9 @@ use typst::layout::{
 use typst::layout::{GridCell, GridElem, HideElem, PlaceElem, Sizing, VAlignment};
 use typst::math::EquationElem;
 use typst::model::{
-    Destination, EmphElem, EnumElem, FigureCaption, FigureElem, FootnoteElem, HeadingElem,
-    LinkElem, LinkTarget, ListElem, ListMarker, Numbering, OutlineElem, OutlineEntry, ParElem,
-    QuoteElem, StrongElem, TableCell, TableElem,
+    Destination, EmphElem, EnumElem, FigureCaption, FigureElem, FootnoteBody, FootnoteElem,
+    HeadingElem, LinkElem, LinkTarget, ListElem, ListMarker, Numbering, OutlineElem, OutlineEntry,
+    ParElem, QuoteElem, StrongElem, TableCell, TableElem,
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
 use typst::text::{
@@ -861,6 +861,24 @@ impl Reader<'_> {
         }
     }
 
+    /// The footnote a `footnote(<label>)` repeats, through any chain of
+    /// repeats.
+    fn declaration(&self, f: &Packed<FootnoteElem>) -> Option<Location> {
+        let mut f = f.clone();
+        for _ in 0..64 {
+            let FootnoteBody::Reference(label) = f.body else {
+                return f.location();
+            };
+            f = self
+                .flow
+                .query_label(label)
+                .ok()?
+                .to_packed::<FootnoteElem>()?
+                .clone();
+        }
+        None
+    }
+
     fn add_cell(&mut self, kind: NodeKind, loc: Location, at: Point) {
         let node = self.add_node(kind);
         self.origins.insert(node, (self.page, at));
@@ -902,9 +920,16 @@ impl Reader<'_> {
             self.push(Key::Elem(loc), node, true);
             return;
         }
-        if elem.is::<FootnoteElem>() {
-            let note = self.add_node_under(0, NodeKind::Footnote);
-            self.by_loc.insert(loc, note);
+        if let Some(f) = elem.to_packed::<FootnoteElem>() {
+            let declared = self.declaration(f).unwrap_or(loc);
+            let note = match self.by_loc.get(&declared) {
+                Some(&n) => n,
+                None => {
+                    let n = self.add_node_under(0, NodeKind::Footnote);
+                    self.by_loc.insert(declared, n);
+                    n
+                }
+            };
             if !self.hidden() {
                 self.ink(ItemKind::Mark(PointHint::FootnoteRef { note }));
             }

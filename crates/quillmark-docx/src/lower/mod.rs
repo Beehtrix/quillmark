@@ -109,6 +109,19 @@ impl<'a> Lower<'a> {
             notes: HashMap::new(),
             in_note: 0,
             stranded: Vec::new(),
+            repeated: {
+                let mut seen = HashSet::new();
+                doc.pages
+                    .iter()
+                    .flat_map(|p| &p.items)
+                    .filter_map(|i| match i.kind {
+                        ItemKind::Mark(PointHint::FootnoteRef { note }) => Some(note),
+                        _ => None,
+                    })
+                    .filter(|&n| !seen.insert(n))
+                    .collect()
+            },
+            note_marks: HashMap::new(),
             media: Vec::new(),
             media_of: HashMap::new(),
             z: 0,
@@ -179,6 +192,11 @@ struct Lower<'a> {
     /// Notes whose mark sits outside the body, where Word holds no footnote
     /// reference, in the order their marks are met.
     stranded: Vec<NodeId>,
+    /// Notes more than one mark refers to.
+    repeated: HashSet<NodeId>,
+    /// The bookmark on a repeated note's first footnote reference, which a
+    /// later mark's `NOTEREF` field names.
+    note_marks: HashMap<NodeId, String>,
     media: Vec<Media>,
     media_of: HashMap<usize, usize>,
     z: u32,

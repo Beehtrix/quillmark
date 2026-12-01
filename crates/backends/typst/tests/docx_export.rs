@@ -139,6 +139,40 @@ fn lists_tables_and_footnotes_lower_to_their_word_structures() {
 }
 
 #[test]
+fn a_repeated_footnote_is_a_field_to_its_first_mark() {
+    let (parts, codes) = render(&format!(
+        "{PAGE}A#footnote(<x>) then B#footnote[Shared.] <x> and C#footnote[Other.].\n\n\
+         #place(bottom + right, dy: -40pt)[Placed#footnote(<x>)]\n\nEnd.\n"
+    ));
+    let xml = part(&parts, "word/document.xml");
+    assert_eq!(xml.matches("<w:footnoteReference").count(), 2);
+    let notes = part(&parts, "word/footnotes.xml");
+    let entries: Vec<String> = paragraphs(&notes)
+        .into_iter()
+        .map(|p| p.0)
+        .filter(|t| !t.trim().is_empty())
+        .collect();
+    assert_eq!(entries, [" Shared.", " Other."]);
+    let name = xml
+        .split("<w:bookmarkStart ")
+        .nth(1)
+        .and_then(|s| s.split("w:name=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .expect("a bookmark on the first mark");
+    let marked = xml
+        .split(&format!("w:name=\"{name}\"/>"))
+        .nth(1)
+        .expect("marked");
+    let end = marked.find("<w:bookmarkEnd").expect("the bookmark ends");
+    assert!(marked[..end].contains("<w:footnoteReference"));
+    assert_eq!(xml.matches(&format!("NOTEREF {name} ")).count(), 2);
+    assert!(
+        !codes.iter().any(|c| c == "docx::footnote_frozen"),
+        "{codes:?}"
+    );
+}
+
+#[test]
 fn page_setup_chrome_and_numbers_become_section_properties_and_fields() {
     let (parts, codes) = render(&format!("{PAGE}one\n#pagebreak()\ntwo\n"));
     let xml = part(&parts, "word/document.xml");
