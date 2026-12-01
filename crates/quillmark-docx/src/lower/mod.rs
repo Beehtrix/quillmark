@@ -388,9 +388,41 @@ impl<'a> Lower<'a> {
 
     fn child(&mut self, c: &Child, ctx: &Ctx) -> Vec<Entry> {
         match c {
-            Child::Node(n) => self.node(*n, ctx),
+            Child::Node(n) => match self.column(*n, ctx) {
+                Some(left) => self.node(
+                    *n,
+                    &Ctx {
+                        left,
+                        ..ctx.clone()
+                    },
+                ),
+                None => self.node(*n, ctx),
+            },
             Child::Item(r) => self.loose_item(*r, ctx),
         }
+    }
+
+    /// The left edge of the page column `n` starts in, where `ctx` measures
+    /// from a column's edge and `n` starts in another column. Word measures
+    /// a paragraph's indents from its own column.
+    fn column(&self, n: NodeId, ctx: &Ctx) -> Option<f64> {
+        let &(page, rect) = self.doc.nodes[n].frames.first()?;
+        let page = &self.doc.pages[page as usize];
+        let setup = page.setup;
+        if setup.columns < 2 {
+            return None;
+        }
+        let count = setup.columns as f64;
+        let body = page.size[0] - setup.margins.left - setup.margins.right;
+        let width = (body - setup.gutter * (count - 1.0)) / count;
+        let edges: Vec<f64> = (0..setup.columns)
+            .map(|k| setup.margins.left + k as f64 * (width + setup.gutter))
+            .collect();
+        if !edges.iter().any(|e| (e - ctx.left).abs() < 0.5) {
+            return None;
+        }
+        let edge = edges.into_iter().rev().find(|e| rect.x0 >= e - 0.5)?;
+        ((edge - ctx.left).abs() >= 0.5).then_some(edge)
     }
 
     fn children(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
