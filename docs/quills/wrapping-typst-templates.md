@@ -213,4 +213,4 @@ The template decides what a blank page prints, a label with nothing under it inc
 
 ## With Claude Code
 
-The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) follows this page ([install it](quillkit.md#build-a-quill-with-claude-code)). Hand it the template's sources and example file, or run `/quillmark:wrap-typst-template`. It vendors the template, renders the reference, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.
+The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) follows this page ([install it](quillkit.md#build-a-quill-with-claude-code)). Hand it the template's sources and example file, or run `/quillmark:wrap-typst`. It vendors the template, renders the reference, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.
