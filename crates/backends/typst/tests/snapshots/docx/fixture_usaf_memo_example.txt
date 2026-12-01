@@ -70,8 +70,7 @@ section 0, next page
     cell 0,2
       P "123 CS/SCX" before=0 after=- line=279 keep_next
   P "Approve / Disapprove" before=319 after=- line=279 keep_next
-    picture
   P "Concur. 123 FSS moves first as the pilot" before=319 after=- line=279 keep_next
   P "JOHN A. SMITH, Col, USAF" before=1116 after=- line=279 keep_next keep_lines
   P "Commander" before=0 after=- line=279 keep_lines
-notices: docx::rasterized docx::font_not_embedded
+notices: docx::font_not_embedded

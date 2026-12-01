@@ -452,7 +452,7 @@ impl<'a> Lower<'a> {
                     self.kind(self.doc.item(r).node),
                     NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
                 );
-                if decoration {
+                if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
                     return Vec::new();
                 }
                 vec![Entry::Drawing(r.page, self.shape(shape))]

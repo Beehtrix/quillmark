@@ -298,7 +298,6 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
     for plate in [
         "#place(top, dy: 100pt, line(length: 50%))\nText.\n",
         "#line(start: (0pt, 0pt), end: (100pt, 20pt))\nText.\n",
-        "#block(fill: luma(230), inset: 6pt)[A callout.]\n",
     ] {
         let w = render(&format!("{PAGE}{plate}"));
         assert!(w.body().iter().all(|p| !p.rule), "{plate}");
@@ -2094,4 +2093,58 @@ fn a_task_box_is_a_ballot_box_character_ahead_of_its_items_text() {
     let texts: Vec<&str> = body.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(texts, ["\u{2610} open", "\u{2612} done", "\u{2612}"]);
     assert!(body.iter().all(|p| p.drawings.is_empty()), "{body:#?}");
+}
+
+/// The `w:shd` fill of each `tag` (`pPr` or `rPr`) under the paragraph
+/// whose text is `text`.
+fn fills(w: &word::Word, text: &str, tag: &str) -> Vec<String> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    par(&document, text)
+        .descendants()
+        .filter(|n| n.has_tag_name(tag))
+        .filter_map(|n| n.children().find(|c| c.has_tag_name("shd")))
+        .filter_map(|n| attr(n, "fill"))
+        .collect()
+}
+
+#[test]
+fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
+    let body = |paint: &str| {
+        format!(
+            "{PAGE}Before #box(fill: yellow)[inline] it.\n\n\
+             #block({paint}inset: 8pt)[One\n\nTwo]\n\nAfter.\n"
+        )
+    };
+    let plain = render(&body(""));
+    let w = render(&body("fill: luma(230), radius: 4pt, "));
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()));
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    assert_eq!(fills(&w, "Before inline it.", "rPr"), ["FFDC00"]);
+    assert_eq!(fills(&w, "One", "pPr"), ["E6E6E6"]);
+    assert_eq!(fills(&w, "Two", "pPr"), ["E6E6E6"]);
+    assert!(fills(&w, "After.", "pPr").is_empty());
+
+    let before = |w: &word::Word, text: &str| {
+        let body = w.body();
+        let p = body.iter().find(|p| p.text == text).expect("paragraph");
+        p.space_before.expect("space before")
+    };
+    let edge = 8 * 20 + 5;
+    for (text, edges) in [("One", edge), ("Two", 0), ("After.", edge)] {
+        let (painted, plain) = (before(&w, text), before(&plain, text));
+        assert!(
+            (painted + edges - plain).abs() <= 1,
+            "{text}: {painted} {plain}"
+        );
+    }
+}
+
+#[test]
+fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: luma(230), inset: 8pt)[Text\n\n#table(columns: 2, [a], [b])]\n"
+    ));
+    assert!(fills(&w, "Text", "pPr").is_empty());
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 1);
 }

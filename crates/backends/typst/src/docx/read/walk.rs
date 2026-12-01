@@ -10,7 +10,7 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, FontFace, Geometry, ImageFormat, ItemKind, NodeId, NodeKind, PointHint, Rect,
-    Shape, TextRun,
+    Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -353,7 +353,12 @@ impl Reader<'_> {
                         continue;
                     }
                     let flat = |p: &Paint| matches!(p, Paint::Solid(_));
-                    if matches!(shape.geometry, typst::visualize::Geometry::Curve(_))
+                    let backdrop = match shape.geometry {
+                        typst::visualize::Geometry::Line(_) => None,
+                        _ => self.backdrop(),
+                    };
+                    if (backdrop.is_none()
+                        && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
@@ -378,6 +383,7 @@ impl Reader<'_> {
                             .stroke
                             .as_ref()
                             .map(|s| (s.thickness.to_pt(), rgb(&s.paint))),
+                        backdrop,
                     }));
                 }
                 FrameItem::Image(image, size, _) => {
@@ -602,6 +608,14 @@ impl Reader<'_> {
 
     /// The text size the innermost block or paragraph probe recorded, else
     /// the page's.
+    /// The inset of the painted block or box the walk is directly in, for
+    /// the first shape of each page it reaches.
+    fn backdrop(&mut self) -> Option<Sides> {
+        let page = self.page;
+        let (inset, seen) = self.backdrops.get_mut(&self.top()?)?;
+        (seen.replace(page) != Some(page)).then_some(*inset)
+    }
+
     pub(super) fn text_size(&self) -> f64 {
         self.stack
             .iter()

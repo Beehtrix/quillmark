@@ -3,9 +3,9 @@ use crate::layout::{
     ParStyle, PointHint, Rgb,
 };
 use crate::model::{
-    Align, BreakKind, Field, FirstLine, FontDecl, FontFamily, Hyperlink, Indent, Inline, Line,
-    LinkTarget, NumRef, Paragraph, Placement, Run, RunContent, RunProps, TabKind, TabLeader,
-    TabStop, VertAlign,
+    Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
+    Inline, Line, LinkTarget, NumRef, Paragraph, Placement, Run, RunContent, RunProps, TabKind,
+    TabLeader, TabStop, VertAlign,
 };
 use crate::notice::Code;
 
@@ -387,6 +387,12 @@ impl<'a> Lower<'a> {
                 prefix = Some(label);
             }
         }
+        if let Some((frame, right)) = self.frame(n, first.page, ctx) {
+            props.frame = Some(frame);
+            if right.abs() >= 0.25 {
+                props.indent.get_or_insert_with(Indent::default).right = Some(tw(right));
+            }
+        }
         let (mut content, stops) = self.runs(n, &lines, ctx);
         props.tabs.extend(stops);
         props.tabs.sort_by_key(|t| t.pos);
@@ -404,6 +410,83 @@ impl<'a> Lower<'a> {
         let at = self.placed(n, ctx, style, first, last, pitch);
         out.push(Entry::Par(Paragraph { props, content }, at));
         out
+    }
+
+    /// The frame the nearest painted block around paragraph `n` gives it on
+    /// `page`, and the right indent that ends its text inside that block.
+    /// A block none of whose lines wrap ends further right by 2pt and what
+    /// its unkerned text adds, so text Word sets a little wider still fits
+    /// its line.
+    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, f64)> {
+        let mut at = self.doc.nodes[n].parent;
+        let (block, shape) = loop {
+            let m = at?;
+            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                return None;
+            }
+            if let Some(s) = self.backdrop(m, page) {
+                break (m, s);
+            }
+            at = self.doc.nodes[m].parent;
+        };
+        if !self.framed(block) {
+            return None;
+        }
+        let inset = shape.backdrop?;
+        let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
+        let frame = Frame {
+            fill: shape.fill.map(hex),
+            line: shape.stroke.map(|(w, color)| Border {
+                size: ((w * 8.0).round() as u32).clamp(2, 96),
+                color: hex(color),
+            }),
+            top: pad(inset.top),
+            right: pad(inset.right),
+            bottom: pad(inset.bottom),
+            left: pad(inset.left),
+        };
+        let nodes = self.doc.subtree(block);
+        let lines = || nodes.iter().flat_map(|m| self.doc.nodes[*m].lines.iter());
+        let wraps = lines().any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
+        let setup = &self.doc.pages[page as usize];
+        let edge = if ctx.width > 0.0 {
+            ctx.left + ctx.width
+        } else {
+            setup.size[0] - setup.setup.margins.right
+        };
+        let slack = if wraps {
+            0.0
+        } else {
+            2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
+        };
+        let right = (edge - (shape.rect.x1 - inset.right) - slack).max(0.0);
+        Some((frame, right))
+    }
+
+    /// The fill and line the painted boxes between `item_node` and `top`
+    /// give a run on `page`.
+    fn box_paint(
+        &self,
+        item_node: NodeId,
+        top: NodeId,
+        page: u32,
+    ) -> (Option<String>, Option<Border>) {
+        let mut at = Some(item_node);
+        while let Some(n) = at.filter(|n| *n != top) {
+            if *self.kind(n) == NodeKind::NoBreak
+                && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
+            {
+                return (
+                    s.fill.map(hex),
+                    s.stroke.map(|(w, color)| Border {
+                        size: ((w * 8.0).round() as u32).clamp(2, 96),
+                        color: hex(color),
+                    }),
+                );
+            }
+            at = self.doc.nodes[n].parent;
+        }
+        (None, None)
     }
 
     /// The first `label` hint among `n`'s inline content.
@@ -602,6 +685,9 @@ impl<'a> Lower<'a> {
                             text = text.trim_end_matches('\u{ad}').to_string();
                         }
                         let mut props = self.run_props(t, &chain);
+                        let (shade, border) = self.box_paint(item.node, n, r.page);
+                        props.shade = props.shade.or(shade);
+                        props.border = border;
                         if let (Some(_), Some(main)) = (props.vert, main) {
                             props.size = Some((main * 2.0).round().max(2.0) as u32);
                         }
