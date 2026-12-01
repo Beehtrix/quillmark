@@ -33,6 +33,8 @@ pub enum Math {
         under: Option<Vec<Math>>,
         over: Option<Vec<Math>>,
     },
+    /// A function name, such as `sin`, applied to `body`.
+    Func { name: Vec<Math>, body: Vec<Math> },
     /// A large operator, `chr`, applied to `body`, with its limits under and
     /// over it or, where `beside`, as scripts.
     Nary {

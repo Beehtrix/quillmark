@@ -119,6 +119,12 @@ impl Writer<'_> {
                 }
                 None => self.limit_under(base, under.as_deref()),
             },
+            Math::Func { name, body } => {
+                self.x.open("m:func", &[]);
+                self.arg("m:fName", name);
+                self.arg("m:e", body);
+                self.x.close("m:func");
+            }
             Math::Nary {
                 chr,
                 sub,
