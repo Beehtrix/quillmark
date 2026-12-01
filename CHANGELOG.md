@@ -10,6 +10,7 @@ Upgrade path: [0.142 → 0.143](docs/migrations/0.142-to-0.143.md). `quillmark w
 - fix(links)!: carry a link only to an http, https, mailto or tel URL or a schemeless target, and render a link the plate builds to a refused target as its text alone
 - feat(docx)!: retire `docx::place_anchored` and group the `docx::` codes by audience; `docx::form_field_declined`, `docx::ink_dropped` and `docx::shape_dropped` name the pages, count and field kinds a Word file leaves out
 - feat(docx): carry equations as editable Word equations, with each Markdown equation's TeX source as alt text in Typst output (#2613, #2617)
+- fix(docx): an equation sets function names such as sin as Word functions, spaces its text, and drops the variation selector after a script letter (#2625)
 - feat(docx): print a page number a quill tags as a `page-number` artifact as a live `PAGE` field
 - feat(docx): report a fractional spacing carried as fixed space as `docx::spacing_frozen` (#2619)
 - feat(docx): write the fill and stroke of a block or box of text as shading and borders, and a task item's box as a ballot box character
