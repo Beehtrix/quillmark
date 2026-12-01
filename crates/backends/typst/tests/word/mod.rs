@@ -63,6 +63,8 @@ pub struct Par {
     pub ind_first: Option<i64>,
     pub page_break_before: bool,
     pub keep_next: bool,
+    /// It draws a bottom border.
+    pub rule: bool,
     /// Inside a table cell.
     pub in_table: bool,
     /// The paragraph carries a section break.
@@ -458,6 +460,7 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
             ind_first: int("ind", "firstLine"),
             page_break_before,
             keep_next: prop("keepNext").is_some(),
+            rule: prop("pBdr").is_some_and(|b| b.children().any(|c| c.has_tag_name((W, "bottom")))),
             in_table,
             ends_section,
             fields,

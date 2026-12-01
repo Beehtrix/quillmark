@@ -270,12 +270,32 @@ fn letter_spacing_is_carried_and_kerning_is_not_read_as_it() {
 }
 
 #[test]
-fn a_drawn_rule_or_filled_block_is_reported_anchored_and_a_border_or_decoration_is_not() {
+fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_shape() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block(sticky: true)[#it.body #block(line(length: 100%))]\n\
+         = Experience\nSome text.\n"
+    ));
+    let body = w.body();
+    let at = body
+        .iter()
+        .position(|p| p.text == "Experience")
+        .expect("the heading");
+    assert!(body[at].keep_next && !body[at].rule);
+    assert!(body[at + 1].rule && body[at + 1].text.is_empty());
+    assert!(
+        body[at + 1].keep_next,
+        "a sticky block keeps its rule with what follows"
+    );
+    assert_eq!(body[at + 2].text, "Some text.");
+    assert!(!w.has("docx::place_anchored"), "{:?}", w.codes);
+
     for plate in [
-        "= Experience\n#line(length: 100%)\nSome text.\n",
+        "#place(top, dy: 100pt, line(length: 50%))\nText.\n",
+        "#line(start: (0pt, 0pt), end: (100pt, 20pt))\nText.\n",
         "#block(fill: luma(230), inset: 6pt)[A callout.]\n",
     ] {
         let w = render(&format!("{PAGE}{plate}"));
+        assert!(w.body().iter().all(|p| !p.rule), "{plate}");
         assert!(w.has("docx::place_anchored"), "{plate}: {:?}", w.codes);
     }
     let w = render(&format!(

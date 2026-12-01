@@ -375,6 +375,11 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         x.val("w:numId", &n.num.to_string());
         x.close("w:numPr");
     }
+    if let Some(b) = &p.bottom_border {
+        x.open("w:pBdr", &[]);
+        write_border(x, "w:bottom", &Some(b.clone()));
+        x.close("w:pBdr");
+    }
     write_tabs(x, &p.tabs);
     on_off(x, "w:bidi", p.bidi);
     if let Some(s) = &p.spacing {

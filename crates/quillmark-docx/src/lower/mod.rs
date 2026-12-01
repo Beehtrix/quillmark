@@ -466,6 +466,7 @@ impl<'a> Lower<'a> {
                     key: None,
                     spacing: 0.0,
                     object: true,
+                    rule: false,
                     end: Prev::Bottom(r.page, rect.y1),
                     bottom: None,
                 };
@@ -493,6 +494,12 @@ impl<'a> Lower<'a> {
         }
         if kind.forms_paragraph() && !self.doc.nodes[n].lines.is_empty() {
             return self.paragraph(n, ctx);
+        }
+        if matches!(kind, NodeKind::Block { .. })
+            && self.boxed == 0
+            && let Some(r) = self.rule_of(n)
+        {
+            return self.rule(r, ctx);
         }
         match kind {
             NodeKind::Hint(BracketHint::List { name, levels }) => {
@@ -569,6 +576,14 @@ impl<'a> Lower<'a> {
             }
             NodeKind::Toc { depth } => self.toc(n, depth, ctx),
             NodeKind::Figure => self.held(n, ctx, Hold::Figure),
+            NodeKind::Heading { .. } => self.held(
+                n,
+                ctx,
+                Hold::Block {
+                    sticky: true,
+                    breakable: false,
+                },
+            ),
             NodeKind::TocEntry { level } => {
                 let ctx = Ctx {
                     toc: Some(level),

@@ -184,6 +184,8 @@ pub(super) struct Placed {
     pub(super) spacing: f64,
     /// A picture, whose line Word sizes to it.
     pub(super) object: bool,
+    /// A rule, whose space above runs from the descent of the line before.
+    pub(super) rule: bool,
     pub(super) end: Prev,
     /// Where its last line box ends, which the gap above a table after it
     /// is measured from.
@@ -332,6 +334,8 @@ struct Flow<'a> {
     pending: Vec<(u32, Drawing)>,
     /// The space above each paragraph that follows a paragraph on its page.
     measured: HashMap<SpaceKey, Vec<f64>>,
+    /// How far the last paragraph's line box reaches below its baseline.
+    descent: f64,
 }
 
 /// The blocks of each section's body. The entries are spaced twice: a
@@ -399,6 +403,7 @@ impl<'a> Flow<'a> {
             broken: false,
             pending: Vec::new(),
             measured: HashMap::new(),
+            descent: 0.0,
         }
     }
 
@@ -517,10 +522,20 @@ impl<'a> Flow<'a> {
 
     fn paragraph(&mut self, mut p: Paragraph, at: Placed) {
         let before = self.before(&at);
-        let before = if at.object {
+        let before = if at.rule {
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
+                _ => before,
+            }
+        } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
         } else {
             before
+        };
+        self.descent = if at.object || at.rule {
+            0.0
+        } else {
+            0.2 * at.pitch
         };
         p.props.spacing.get_or_insert_with(Spacing::default).before = Some(tw(before.max(0.0)));
         if self.body.is_some() {
@@ -633,6 +648,7 @@ impl<'a> Lower<'a> {
             key: Some(self.space_key(n, ctx)),
             spacing: style.map_or(0.0, |s| s.spacing),
             object: false,
+            rule: false,
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
         }
