@@ -2,34 +2,23 @@
 
 ## v0.142.2 - 2026-12-01
 
-- ci(release): npm and PyPI wait on both test jobs too
-- ci(release): publish the crates only after the WASM and wheel tests pass
-- ci(release): build musllinux and Intel macOS wheels, and test every shipped wheel before PyPI
-- docs: correct claims the code contradicts, and fix the site's 404, old guide URLs and llms.txt (#2584)
-- docs(site): cut the home page to the hero, demo and quill
-- fix(docx): give a nested list its own numbering when it counts otherwise than an earlier sibling
-- chore: give quillmark-content a readme and docs link, and list Python 3.14
-- ci(dependabot): watch the Starlight site's npm tree in place of the empty /docs pip entry
-- docs: name Noto Sans Math in NOTICE beside Roboto
-- fix(wasm): latch a trap in any session member and in a build's engine construction
-- docs(site): lead the hero with Data in. Pages out.
-- fix(core): name formats by their ids in the unsupported-format refusal
-- docs: list TeX Gyre Cursor among Word font mappings and sort docx codes
-- docs: name docx where render options ignore or read it
-- docs(cli): name docx in the --ppi and --title help
-- fix(docx): start a Word list at its first item's number
+Word export is hardened ahead of launch: a list starts at its first item's number, sibling nested lists keep their own numbering, list numbers Word cannot count are printed rather than dropped, footnote references stay in the main story, tabs are real tabs, unsafe link schemes are dropped as the Typst backend drops them, and empty layouts, empty tables and negative side margins no longer break the export. In WASM, the trap latch from v0.142.1 now covers every `LiveSession` member and a trap while constructing a build's engine. Python wheels now ship for musllinux (x86_64, aarch64) and Intel macOS, and every wheel is installed and tested before any registry publishes.
+
+- fix(docx): start a Word list at its first item's number, and give a nested list its own numbering when it counts otherwise than an earlier sibling
 - fix(docx): print a list's numbers when Word cannot count its pattern
 - fix(docx): give each role and list style an id and name of its own
 - fix(docx): drop vbscript:, data: and file: links as the Typst backend does
-- perf(docx): index a table's cells by row and column once before lowering its rows
-- fix(docx): keep footnote references in the main story
+- fix(docx): keep footnote references in the main story, and hang a footnote number set left of its text
 - fix(docx): write a tab in text as a tab, not a character in w:t
-- fix(docx): lower an empty layout, a level-0 label and a NaN baseline without panicking
-- fix(docx): write no table for a table or grid with no cells
-- fix(docx): write a negative side page margin as zero
-- fix(docx): hang a footnote number set left of its text
-- docs: list Word among the output formats in the READMEs
-- Turn the birdorbs hummingbird to face right
+- fix(docx): lower an empty layout, a level-0 label and a NaN baseline without panicking; write no table for a table or grid with no cells; write a negative side page margin as zero
+- perf(docx): index a table's cells by row and column once before lowering its rows
+- fix(wasm): latch a trap in any session member and in a build's engine construction
+- fix(core): name formats by their ids in the unsupported-format refusal
+- ci(release): build musllinux and Intel macOS wheels, test every shipped wheel, and publish to no registry until the WASM and wheel tests pass
+- docs: name Noto Sans Math in NOTICE beside Roboto; give quillmark-content a readme and docs link, and list Python 3.14
+- docs: list Word among the output formats, and name docx where render options and CLI flags read or ignore it
+- docs: correct claims the code contradicts, and fix the site's 404, old guide URLs and llms.txt (#2584)
+- docs(site): lead the hero with Data in. Pages out., cut the home page to the hero, demo and quill, and turn the birdorbs hummingbird to face right
 - docs: tidy launch-facing pages and use a fictional address in a test (#2578)
 
 ## v0.142.1 - 2026-11-30
