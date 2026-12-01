@@ -1,6 +1,6 @@
 use crate::layout::{
-    BracketHint, Child, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind, ParStyle,
-    PointHint, Rgb,
+    BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
+    ParStyle, PointHint, Rgb,
 };
 use crate::model::{
     Align, BreakKind, Field, FirstLine, FontDecl, FontFamily, Hyperlink, Indent, Inline, Line,
@@ -38,11 +38,7 @@ const GAP_EMS: (f64, f64) = (0.2, 0.4);
 /// A child a paragraph's lines read into: an inline element, or a bracket
 /// the reader found the paragraph reads through.
 pub(super) fn read_into(k: &NodeKind) -> bool {
-    k.is_inline()
-        || matches!(
-            k,
-            NodeKind::Block { .. } | NodeKind::Align { .. } | NodeKind::Hint(_)
-        )
+    matches!(k.flow(), Flow::Inline | Flow::Bracket)
 }
 
 /// The style a paragraph-forming node's probes resolved: its own, else its

@@ -507,6 +507,10 @@ impl<'a> Lower<'a> {
                 };
                 self.children(n, &ctx)
             }
+            NodeKind::Table { .. } if ctx.toc.is_some() => match self.tabbed(n, ctx) {
+                Some(entries) => entries,
+                None => self.children(n, ctx),
+            },
             NodeKind::Table { .. } if tabbed_hint(self.doc, n).is_some() => {
                 match self.tabbed(n, ctx) {
                     Some(entries) => entries,
@@ -585,7 +589,37 @@ impl<'a> Lower<'a> {
                 };
                 self.children(n, &ctx)
             }
-            _ => self.children(n, ctx),
+            NodeKind::Root
+            | NodeKind::Unstructured
+            | NodeKind::Par { .. }
+            | NodeKind::ListBody
+            | NodeKind::InlineRun { .. }
+            | NodeKind::Caption
+            | NodeKind::RawLine
+            | NodeKind::Strong
+            | NodeKind::Emph
+            | NodeKind::Underline
+            | NodeKind::Strike
+            | NodeKind::Highlight { .. }
+            | NodeKind::Sub
+            | NodeKind::Super
+            | NodeKind::Link { .. }
+            | NodeKind::NoBreak
+            | NodeKind::Columns { .. }
+            | NodeKind::Cell { .. }
+            | NodeKind::Artifact { .. }
+            | NodeKind::Footnote
+            | NodeKind::PageNumber
+            | NodeKind::Hint(
+                BracketHint::Label { .. }
+                | BracketHint::Role { .. }
+                | BracketHint::Tabbed
+                | BracketHint::Chrome,
+            )
+            | NodeKind::TocFill
+            | NodeKind::TocPage
+            | NodeKind::Quote
+            | NodeKind::Raw => self.children(n, ctx),
         }
     }
 

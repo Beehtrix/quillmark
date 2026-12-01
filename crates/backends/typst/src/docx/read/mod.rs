@@ -1,0 +1,444 @@
+//! The reader: a laid-out Typst document to the Layout IR.
+//!
+//! One walk over the pages in paint order. A start tag of an element the IR
+//! names opens a node under the innermost open one, its end tag closes it,
+//! and ink joins the innermost open node. A bracket probe opens and closes a
+//! node the same way; the par probe gives the paragraph it opens its style.
+//! Inside a barrier (an artifact, or a group [`relocated`] from its anchor)
+//! the flow's open nodes do not apply and are restored at its end; a
+//! repeated table cell and a footnote's reference mark drop their ink. A
+//! group whose logical parent stays in the flow, a table cell broken across
+//! pages, is read under that parent's node, and what one of its fragments
+//! leaves open the next reopens, as Typst's own PDF tagger does.
+//!
+//! [`normalize`] then forms the tree's paragraphs, lines and frames, and the
+//! reader measures table columns, which need the engine's track sizes.
+
+mod geom;
+mod hints;
+mod kinds;
+mod tables;
+mod walk;
+
+use std::collections::HashMap;
+
+use quillmark_docx::layout::normalize::{Engine, normalize};
+use quillmark_docx::layout::{
+    Child, DocInfo, FontId, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef, LayoutDoc,
+    Line, Node, NodeId, NodeKind, Page, PageSetup, Sides,
+};
+use quillmark_docx::notice::{Code, Tally};
+use typst::World;
+use typst::foundations::{Dict, Value};
+use typst::introspection::Location;
+use typst::layout::Sizing;
+use typst::layout::{Point, Transform};
+use typst_layout::{PagedDocument, PagedIntrospector};
+
+use geom::{could_wrap, lang_rtl};
+use hints::{length, page_probe, page_setup};
+use tables::measure_tables;
+
+const HINT: &str = "__qm_hint__";
+
+/// Typst's text size where nothing sets one.
+const DEFAULT_TEXT_SIZE: f64 = 11.0;
+
+/// The setup of a page with no page probe: 1 in margins.
+const ASSUMED_SETUP: PageSetup = PageSetup {
+    margins: Sides {
+        top: 72.0,
+        right: 72.0,
+        bottom: 72.0,
+        left: 72.0,
+    },
+    columns: 1,
+    gutter: 0.0,
+    flipped: false,
+    header_ascent: 0.3 * 72.0,
+    footer_descent: 0.3 * 72.0,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Key {
+    Elem(Location),
+    Bracket(Bracket),
+}
+
+/// A bracket a hint or probe opens and closes by name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bracket {
+    List,
+    Label,
+    Role,
+    Layout,
+    Chrome,
+    Repeat,
+    Block,
+    Align,
+    Columns,
+    Box,
+}
+
+impl Bracket {
+    fn named(name: &str) -> Option<Bracket> {
+        Some(match name {
+            "list" => Bracket::List,
+            "label" => Bracket::Label,
+            "role" => Bracket::Role,
+            "layout" => Bracket::Layout,
+            "chrome" => Bracket::Chrome,
+            "repeat" => Bracket::Repeat,
+            "block" => Bracket::Block,
+            "align" => Bracket::Align,
+            "columns" => Bracket::Columns,
+            "box" => Bracket::Box,
+            _ => return None,
+        })
+    }
+
+    /// A quill's own hint, which a notice reports when its element ends it.
+    fn quill(self) -> bool {
+        matches!(
+            self,
+            Bracket::List | Bracket::Label | Bracket::Role | Bracket::Layout | Bracket::Chrome
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Open {
+    key: Key,
+    /// `None` drops the ink inside.
+    node: Option<NodeId>,
+    hidden: bool,
+}
+
+struct Reader<'a> {
+    flow: &'a PagedIntrospector,
+    /// The sources an equation's alt text is taken from.
+    world: &'a dyn World,
+    out: LayoutDoc,
+    stack: Vec<Open>,
+    saved: Vec<(Location, Vec<Open>)>,
+    /// What the last fragment of a broken element left open, by element.
+    unfinished: HashMap<Location, Vec<Open>>,
+    by_loc: HashMap<Location, NodeId>,
+    fonts: HashMap<(String, bool, bool), FontId>,
+    images: HashMap<u128, ImageId>,
+    origins: HashMap<NodeId, (u32, Point)>,
+    page: u32,
+    /// The last page record on this page, and the page number text after
+    /// it. The background's record comes first and the foreground's last,
+    /// and only the foreground sees a page counter update the page's body
+    /// makes.
+    probe: Option<Dict>,
+    number_text: Option<String>,
+    /// A par or block node's text edges, resolved against the face of its
+    /// first text.
+    edges: HashMap<NodeId, (Value, Value)>,
+    /// A table node's column sizes and the text size an `em` resolves at.
+    sizings: HashMap<NodeId, (Vec<Sizing>, f64)>,
+    /// Inside ink already carried as a picture: tags still open and close
+    /// nodes, and nothing else is read.
+    in_raster: u32,
+    /// The outline entry whose leader has closed, and the node holding the
+    /// page number after it.
+    toc_led: Option<(NodeId, Option<NodeId>)>,
+    /// The text size the page probe records for the page being read, which
+    /// it paints last.
+    page_text: f64,
+    /// The equations carried as pictures whose end tag is still to come.
+    equations: Vec<Location>,
+    /// A display equation's picture, until the block that shows it opens.
+    held: Option<ItemKind>,
+    /// Inside the group Typst places directly before a page's footnote
+    /// entries: the footnote separator.
+    before_notes: bool,
+    /// The brackets the last element end closed, for the close markers that
+    /// trail it to claim.
+    cut: Vec<Bracket>,
+    tally: Tally,
+}
+
+/// The Layout IR of `document`, compiled from `world`'s sources.
+pub(crate) fn read(
+    document: &PagedDocument,
+    world: &dyn World,
+    title: Option<String>,
+) -> LayoutDoc {
+    let mut r = Reader {
+        flow: document.introspector(),
+        world,
+        out: LayoutDoc {
+            info: DocInfo {
+                title,
+                language: None,
+            },
+            ..LayoutDoc::default()
+        },
+        stack: Vec::new(),
+        saved: Vec::new(),
+        unfinished: HashMap::new(),
+        by_loc: HashMap::new(),
+        fonts: HashMap::new(),
+        images: HashMap::new(),
+        origins: HashMap::new(),
+        page: 0,
+        probe: None,
+        number_text: None,
+        edges: HashMap::new(),
+        sizings: HashMap::new(),
+        in_raster: 0,
+        toc_led: None,
+        before_notes: false,
+        page_text: DEFAULT_TEXT_SIZE,
+        equations: Vec::new(),
+        held: None,
+        cut: Vec::new(),
+        tally: Tally::default(),
+    };
+    for (i, page) in document.pages().iter().enumerate() {
+        r.page = i as u32;
+        r.probe = None;
+        r.number_text = None;
+        r.page_text = page_probe(&page.frame)
+            .and_then(|d| length(&d.get("size").ok()?.clone(), 0.0))
+            .unwrap_or(DEFAULT_TEXT_SIZE);
+        let size = [page.frame.width().to_pt(), page.frame.height().to_pt()];
+        r.out.pages.push(Page {
+            size,
+            setup: ASSUMED_SETUP,
+            number: page.number as u64,
+            number_text: None,
+            items: Vec::new(),
+        });
+        r.walk(&page.frame, Transform::identity());
+        let setup = r.probe.as_ref().and_then(|d| page_setup(d, size));
+        if setup.is_none() {
+            r.tally.count(Code::MarginsAssumed, "", 1);
+        }
+        let p = &mut r.out.pages[i];
+        p.setup = setup.unwrap_or(ASSUMED_SETUP);
+        p.number_text = r.number_text.take();
+    }
+    r.flush_cut();
+    r.out.notices = r.tally.notices();
+    let mut out = r.out;
+    let origins = r.origins;
+    let sizings = std::mem::take(&mut r.sizings);
+    normalize(&mut out, &Typst);
+    measure_tables(&mut out, &origins, &sizings);
+    out
+}
+
+impl Reader<'_> {
+    fn top(&self) -> Option<NodeId> {
+        match self.stack.last() {
+            Some(o) => o.node,
+            None => Some(0),
+        }
+    }
+
+    fn hidden(&self) -> bool {
+        self.stack.last().is_some_and(|o| o.hidden)
+    }
+
+    fn add_node(&mut self, kind: NodeKind) -> NodeId {
+        let parent = self.top().unwrap_or(0);
+        self.add_node_under(parent, kind)
+    }
+
+    fn add_node_under(&mut self, parent: NodeId, kind: NodeKind) -> NodeId {
+        let id = self.out.nodes.len();
+        self.out.nodes.push(Node::new(Some(parent), kind));
+        self.out.nodes[parent].children.push(Child::Node(id));
+        id
+    }
+
+    fn push(&mut self, key: Key, node: Option<NodeId>, hide: bool) {
+        let hidden = hide || self.hidden();
+        self.stack.push(Open { key, node, hidden });
+    }
+
+    /// Closes the element at `loc`.
+    fn close(&mut self, loc: Location) {
+        if let Some(i) = self.stack.iter().rposition(|o| o.key == Key::Elem(loc)) {
+            self.truncate(i, true);
+        }
+    }
+
+    /// Closes everything open from `i` up. Brackets an element's end cuts
+    /// wait for a close marker right after it, since Typst tags an element
+    /// before the zero-width markers that trail it.
+    fn truncate(&mut self, i: usize, end: bool) {
+        let above: Vec<Bracket> = self.stack[i + 1..]
+            .iter()
+            .filter_map(|o| match o.key {
+                Key::Bracket(k) => Some(k),
+                Key::Elem(_) => None,
+            })
+            .collect();
+        let clean = above.len() == self.stack.len() - i - 1;
+        if end && clean {
+            self.flush_cut();
+            self.cut = above;
+        } else if above.iter().any(|k| k.quill()) {
+            self.tally.raise(Code::HintUnclosed, "");
+        }
+        self.stack.truncate(i);
+    }
+
+    /// Raises the notice for quill brackets an element's end cut that no
+    /// close marker right after it claimed.
+    fn flush_cut(&mut self) {
+        if self.cut.drain(..).any(|k| k.quill()) {
+            self.tally.raise(Code::HintUnclosed, "");
+        }
+    }
+
+    /// Typst tags an element after the zero-width markers that lead it, so a
+    /// bracket whose open marker leads an element and whose close falls
+    /// inside it is read as opened inside it: the element takes the
+    /// bracket's place, and the bracket takes what the element holds so
+    /// far. The bracket's stack index after the move, when the bracket at
+    /// `i` is such a one.
+    fn lead_in(&mut self, i: usize) -> Option<usize> {
+        let Open {
+            key: Key::Bracket(_),
+            node: Some(b),
+            ..
+        } = self.stack[i]
+        else {
+            return None;
+        };
+        let Some(Open {
+            key: Key::Elem(_),
+            node: Some(e),
+            ..
+        }) = self.stack.get(i + 1).copied()
+        else {
+            return None;
+        };
+        if self.out.nodes[b].children != [Child::Node(e)] {
+            return None;
+        }
+        let parent = self.out.nodes[b].parent.expect("a bracket has a parent");
+        let inner = std::mem::take(&mut self.out.nodes[e].children);
+        for c in &inner {
+            match c {
+                Child::Node(n) => self.out.nodes[*n].parent = Some(b),
+                Child::Item(r) => self.out.pages[r.page as usize].items[r.index as usize].node = b,
+            }
+        }
+        self.out.nodes[b].children = inner;
+        self.out.nodes[b].parent = Some(e);
+        self.out.nodes[e].children = vec![Child::Node(b)];
+        self.out.nodes[e].parent = Some(parent);
+        for c in &mut self.out.nodes[parent].children {
+            if *c == Child::Node(b) {
+                *c = Child::Node(e);
+            }
+        }
+        let open = self.stack.remove(i);
+        self.stack.insert(i + 1, open);
+        Some(i + 1)
+    }
+
+    /// Closes the bracket `kind` opened under the innermost open element,
+    /// or leading it; a close with no such open is dropped.
+    fn close_bracket(&mut self, kind: Bracket) {
+        if self.cut.last() == Some(&kind) {
+            self.cut.pop();
+            return;
+        }
+        for i in (0..self.stack.len()).rev() {
+            match self.stack[i].key {
+                Key::Bracket(k) if k == kind => return self.truncate(i, false),
+                Key::Elem(_) => {
+                    if let Some(b) = i
+                        .checked_sub(1)
+                        .filter(|&b| self.stack[b].key == Key::Bracket(kind))
+                    {
+                        let at = self.lead_in(b).unwrap_or(b);
+                        self.truncate(at, false);
+                    }
+                    return;
+                }
+                Key::Bracket(_) => {}
+            }
+        }
+    }
+
+    fn toc_entry(&self) -> Option<NodeId> {
+        self.stack
+            .iter()
+            .rev()
+            .filter_map(|o| o.node)
+            .find(|&n| matches!(self.out.nodes[n].kind, NodeKind::TocEntry { .. }))
+    }
+
+    /// The node an outline entry's page number goes in: everything the entry
+    /// prints after its leader closes.
+    fn toc_page(&mut self) -> Option<NodeId> {
+        let (entry, page) = self.toc_led?;
+        if self.toc_entry() != Some(entry) {
+            self.toc_led = None;
+            return None;
+        }
+        if let Some(page) = page {
+            return Some(page);
+        }
+        let page = self.add_node_under(self.top()?, NodeKind::TocPage);
+        self.toc_led = Some((entry, Some(page)));
+        Some(page)
+    }
+
+    fn ink(&mut self, kind: ItemKind) {
+        let Some(node) = self.top() else { return };
+        self.ink_under(node, kind);
+    }
+
+    fn ink_under(&mut self, node: NodeId, kind: ItemKind) {
+        if self.in_raster == 0 {
+            self.add_item(node, kind);
+        }
+    }
+
+    fn add_item(&mut self, node: NodeId, kind: ItemKind) {
+        let page = &mut self.out.pages[self.page as usize];
+        let at = ItemRef {
+            page: self.page,
+            index: page.items.len() as u32,
+        };
+        page.items.push(Item { node, kind });
+        self.out.nodes[node].children.push(Child::Item(at));
+    }
+
+    fn image(&mut self, format: ImageFormat, bytes: &[u8]) -> ImageId {
+        let hash = typst::utils::hash128(bytes);
+        let next = self.out.images.len();
+        let id = *self.images.entry(hash).or_insert(next);
+        if id == next {
+            self.out.images.push(ImageData {
+                format,
+                bytes: bytes.to_vec(),
+            });
+        }
+        id
+    }
+}
+
+/// The brackets a quill emits, as against the probes'.
+
+struct Typst;
+
+impl Engine for Typst {
+    fn could_wrap(&self, doc: &LayoutDoc, line: &Line, next: &Line) -> bool {
+        could_wrap(doc, line, next)
+    }
+
+    fn reads_rtl(&self, lang: &str) -> bool {
+        lang_rtl(lang)
+    }
+}

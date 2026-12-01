@@ -1,0 +1,305 @@
+//! The probes' and the quill's hint records, read from their metadata.
+
+use super::geom::lang_rtl;
+use super::{Bracket, HINT, Key, Reader};
+use crate::tags::marker;
+use quillmark_docx::layout::{
+    BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
+    PointHint, Sides,
+};
+use quillmark_docx::notice::Code;
+use typst::foundations::{Dict, Value};
+use typst::introspection::Tag;
+use typst::layout::{Alignment, Dir, Frame, FrameItem, HAlignment, Point};
+
+impl Reader<'_> {
+    /// Reads the probe or hint `d`, whose tag sits at `at`.
+    pub(super) fn hint(&mut self, d: &Dict, at: Point) {
+        let get = |k: &str| d.get(k).ok().cloned().unwrap_or(Value::None);
+        let Value::Str(hint) = get("hint") else {
+            return;
+        };
+        let size = length(&get("size"), 0.0).unwrap_or(11.0);
+        let close = matches!(get("edge"), Value::Str(s) if s.as_str() == "close");
+        let rtl = match get("dir").cast::<Dir>() {
+            Ok(d) => d == Dir::RTL,
+            Err(_) => matches!(get("lang"), Value::Str(l) if lang_rtl(l.as_str())),
+        };
+        match hint.as_str() {
+            "page" => {
+                self.probe = Some(d.clone());
+                self.number_text = None;
+            }
+            "pnum" => {
+                if let Value::Str(s) = get("s") {
+                    self.number_text
+                        .get_or_insert_with(String::new)
+                        .push_str(s.as_str());
+                }
+            }
+            "br" => self.ink(ItemKind::Mark(PointHint::Br)),
+            "keep" => self.ink(ItemKind::Mark(PointHint::Keep)),
+            "font" => {
+                if let (Value::Str(family), Value::Str(alt)) = (get("family"), get("alt")) {
+                    self.ink(ItemKind::Mark(PointHint::Font {
+                        family: family.to_string(),
+                        alt: alt.to_string(),
+                    }));
+                }
+            }
+            "list" | "label" | "role" | "layout" | "chrome" => {
+                let kind = Bracket::named(hint.as_str()).expect("a quill bracket");
+                if close {
+                    self.close_bracket(kind);
+                    return;
+                }
+                let size = self.text_size();
+                let text = |v: Value| match v {
+                    Value::Str(s) => Some(s.to_string()),
+                    _ => None,
+                };
+                let bracket = match kind {
+                    Bracket::List => BracketHint::List {
+                        name: text(get("name")).unwrap_or_else(|| "List".into()),
+                        levels: match get("levels") {
+                            Value::Array(a) => {
+                                a.iter().filter_map(|l| hint_level(l, size)).collect()
+                            }
+                            _ => Vec::new(),
+                        },
+                    },
+                    Bracket::Label => BracketHint::Label {
+                        level: match get("level") {
+                            Value::Int(n) => n.clamp(1, 9) as u8,
+                            _ => 1,
+                        },
+                    },
+                    Bracket::Role => BracketHint::Role {
+                        name: text(get("name")).unwrap_or_default(),
+                        next: text(get("next")),
+                    },
+                    Bracket::Layout => BracketHint::Tabbed,
+                    _ => BracketHint::Chrome,
+                };
+                match self.top() {
+                    Some(_) => {
+                        let node = self.add_node(NodeKind::Hint(bracket));
+                        self.push(Key::Bracket(kind), Some(node), false);
+                    }
+                    None => self.push(Key::Bracket(kind), None, false),
+                }
+            }
+            "break" => {
+                let to = match get("to") {
+                    Value::Str(s) if s.as_str() == "odd" => Some(Parity::Odd),
+                    Value::Str(s) if s.as_str() == "even" => Some(Parity::Even),
+                    _ => None,
+                };
+                let weak = matches!(get("weak"), Value::Bool(true));
+                self.ink(ItemKind::Mark(PointHint::Break { weak, to }));
+            }
+            "par" => {
+                let style = ParStyle {
+                    align: halign(&get("a"), rtl),
+                    size,
+                    leading: length(&get("leading"), size).unwrap_or(0.65 * size),
+                    spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
+                    top_edge: 0.0,
+                    bottom_edge: 0.0,
+                    rtl,
+                };
+                let par = self.stack.iter().rev().find_map(|o| {
+                    o.node
+                        .filter(|&n| matches!(self.out.nodes[n].kind, NodeKind::Par { .. }))
+                });
+                if let Some(n) = par {
+                    if let NodeKind::Par {
+                        style: s @ None,
+                        left,
+                        ..
+                    } = &mut self.out.nodes[n].kind
+                    {
+                        *s = Some(style);
+                        *left = Some(at.x.to_pt());
+                        self.edges.insert(n, (get("top"), get("bottom")));
+                    }
+                }
+            }
+            "repeat" => {
+                let entry = self.toc_entry();
+                if close {
+                    self.close_bracket(Bracket::Repeat);
+                    self.toc_led = entry.map(|e| (e, None));
+                    return;
+                }
+                let node = match (entry, self.top()) {
+                    (Some(_), Some(_)) => Some(self.add_node(NodeKind::TocFill)),
+                    _ => None,
+                };
+                self.push(Key::Bracket(Bracket::Repeat), node, false);
+            }
+            "block" | "align" | "columns" | "box" => {
+                let bracket = Bracket::named(hint.as_str()).expect("a probe bracket");
+                let key = Key::Bracket(bracket);
+                if close {
+                    self.close_bracket(bracket);
+                    return;
+                }
+                let kind = match hint.as_str() {
+                    "block" => {
+                        let spacing = length(&get("spacing"), size).unwrap_or(1.2 * size);
+                        NodeKind::Block {
+                            sticky: matches!(get("sticky"), Value::Bool(true)),
+                            breakable: !matches!(get("breakable"), Value::Bool(false)),
+                            above: length(&get("above"), size).unwrap_or(spacing),
+                            below: length(&get("below"), size).unwrap_or(spacing),
+                            style: ParStyle {
+                                align: halign(&get("a"), rtl),
+                                size,
+                                leading: length(&get("leading"), size).unwrap_or(0.65 * size),
+                                spacing,
+                                top_edge: 0.0,
+                                bottom_edge: 0.0,
+                                rtl,
+                            },
+                        }
+                    }
+                    "align" => NodeKind::Align {
+                        h: halign(&get("a"), rtl),
+                    },
+                    "columns" => NodeKind::Columns {
+                        count: match get("count") {
+                            Value::Int(n) => n.max(1) as u32,
+                            _ => 1,
+                        },
+                        gutter: length(&get("gutter"), size).unwrap_or(0.0),
+                    },
+                    _ => NodeKind::NoBreak,
+                };
+                match self.top() {
+                    Some(_) => {
+                        let block = matches!(kind, NodeKind::Block { .. });
+                        let node = self.add_node(kind);
+                        if block {
+                            self.edges.insert(node, (get("top"), get("bottom")));
+                        }
+                        self.push(key, Some(node), false);
+                    }
+                    None => self.push(key, None, false),
+                }
+            }
+            _ => self.tally.raise(Code::HintUnknown, hint.as_str()),
+        }
+    }
+}
+
+/// The page probe's record in `frame`.
+pub(super) fn page_probe(frame: &Frame) -> Option<Dict> {
+    frame.items().find_map(|(_, item)| match item {
+        FrameItem::Group(g) => page_probe(&g.frame),
+        FrameItem::Tag(Tag::Start(elem, _)) => marker(elem, HINT)
+            .filter(|d| matches!(d.get("hint"), Ok(Value::Str(h)) if h.as_str() == "page")),
+        _ => None,
+    })
+}
+
+/// One level of a `list` hint; an `em` indent resolves at `size`.
+pub(super) fn hint_level(v: &Value, size: f64) -> Option<HintLevel> {
+    let Value::Dict(d) = v else { return None };
+    let get = |k: &str| d.get(k).ok().cloned().unwrap_or(Value::None);
+    let text = |k: &str| match get(k) {
+        Value::Str(s) => s.to_string(),
+        _ => String::new(),
+    };
+    let format = match get("format") {
+        Value::Str(s) => match s.as_str() {
+            "lower-letter" => NumberFormat::LowerLetter,
+            "upper-letter" => NumberFormat::UpperLetter,
+            "lower-roman" => NumberFormat::LowerRoman,
+            "upper-roman" => NumberFormat::UpperRoman,
+            _ => NumberFormat::Decimal,
+        },
+        _ => NumberFormat::Decimal,
+    };
+    Some(HintLevel {
+        format,
+        prefix: text("prefix"),
+        suffix: text("suffix"),
+        underline: matches!(get("underline"), Value::Bool(true)),
+        visible: !matches!(get("visible"), Value::Bool(false)),
+        indent: length(&get("indent"), size),
+    })
+}
+
+/// The alignment `v` names, as start or end of text running right to left
+/// when `rtl`.
+pub(super) fn halign(v: &Value, rtl: bool) -> HAlign {
+    match v.clone().cast::<Alignment>().ok().and_then(Alignment::x) {
+        Some(HAlignment::Center) => HAlign::Center,
+        Some(HAlignment::End) => HAlign::End,
+        Some(HAlignment::Right) if !rtl => HAlign::End,
+        Some(HAlignment::Left) if rtl => HAlign::End,
+        _ => HAlign::Start,
+    }
+}
+
+/// An absolute length in points, an `em` resolved against `size`.
+pub(super) fn length(v: &Value, size: f64) -> Option<f64> {
+    match v {
+        Value::Length(l) => Some(l.abs.to_pt() + l.em.get() * size),
+        Value::Relative(r) if r.rel.is_zero() => Some(r.abs.abs.to_pt() + r.abs.em.get() * size),
+        _ => None,
+    }
+}
+
+/// A page margin side: `auto` is Typst's 2.5/21 of the shorter side, a ratio
+/// is of the page's extent along that side's axis.
+pub(super) fn margin_side(v: &Value, extent: f64, short: f64, size: f64) -> Option<f64> {
+    match v {
+        Value::Auto => Some(2.5 / 21.0 * short),
+        Value::Ratio(r) => Some(r.get() * extent),
+        Value::Relative(r) => {
+            Some(r.rel.get() * extent + r.abs.abs.to_pt() + r.abs.em.get() * size)
+        }
+        v => length(v, size),
+    }
+}
+
+pub(super) fn page_setup(d: &Dict, size: [f64; 2]) -> Option<PageSetup> {
+    let get = |k: &str| d.get(k).ok().cloned().unwrap_or(Value::None);
+    let text = length(&get("size"), 0.0).unwrap_or(11.0);
+    let short = size[0].min(size[1]);
+    let margin = get("margin");
+    let side = |keys: &[&str], extent: f64| -> Option<f64> {
+        match &margin {
+            Value::Dict(m) => {
+                let v = keys
+                    .iter()
+                    .find_map(|k| m.get(k).ok())
+                    .cloned()
+                    .unwrap_or(Value::Auto);
+                margin_side(&v, extent, short, text)
+            }
+            v => margin_side(v, extent, short, text),
+        }
+    };
+    let margins = Sides {
+        top: side(&["top", "y", "rest"], size[1])?,
+        bottom: side(&["bottom", "y", "rest"], size[1])?,
+        left: side(&["left", "inside", "x", "rest"], size[0])?,
+        right: side(&["right", "outside", "x", "rest"], size[0])?,
+    };
+    let columns = match get("columns") {
+        Value::Int(n) => n.max(1) as u32,
+        _ => 1,
+    };
+    let body = size[0] - margins.left - margins.right;
+    Some(PageSetup {
+        margins,
+        columns,
+        gutter: margin_side(&get("gutter"), body, short, text)?,
+        flipped: matches!(get("flipped"), Value::Bool(true)),
+        header_ascent: margin_side(&get("ascent"), margins.top, short, text)?,
+        footer_descent: margin_side(&get("descent"), margins.bottom, short, text)?,
+    })
+}
