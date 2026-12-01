@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.144.0 - 2026-12-01
 
 **Intel Macs are no longer a release target.** A release attaches no `x86_64-apple-darwin` CLI binary and publishes no macOS x86_64 wheel; `pip install quillmark` on an Intel Mac builds from the source distribution, which needs a Rust toolchain. Apple silicon is unchanged, and the npm package runs anywhere.
+
+### Commits since v0.143.0
+
+- ci(release)!: build no Intel macOS CLI binary or wheel (#2627)
+- docs(migrations): Intel Macs leave the release targets in 0.144
+- feat(wasm)!: publish the npm package as quillmark
 
 ## v0.143.0 - 2026-12-01
 
