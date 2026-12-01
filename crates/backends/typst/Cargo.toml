@@ -32,6 +32,7 @@ typst-pdf = { workspace = true }
 typst-render = { workspace = true }
 png = { workspace = true }
 typst-svg = { workspace = true }
+unicode-math-class = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

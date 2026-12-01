@@ -4,8 +4,8 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
-    Inline, Line, LinkTarget, NumRef, Paragraph, Placement, Run, RunContent, RunProps, TabKind,
-    TabLeader, TabStop, VertAlign,
+    Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
+    TabKind, TabLeader, TabStop, VertAlign,
 };
 use crate::notice::Code;
 
@@ -201,10 +201,16 @@ impl<'a> Lower<'a> {
         let tall = lines.iter().flat_map(|l| &l.items).any(|r| {
             matches!(&self.doc.item(*r).kind, ItemKind::Raster { rect, .. } if rect.height() > pitch)
         });
+        let math = lines
+            .iter()
+            .flat_map(|l| &l.items)
+            .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Math(_)));
         let mut props = line_props(pitch, false);
-        if tall {
-            if let Some(sp) = props.spacing.as_mut() {
+        if let Some(sp) = props.spacing.as_mut() {
+            if tall {
                 sp.line = Some(Line::Auto(240));
+            } else if math {
+                sp.line = Some(Line::AtLeast(tw(pitch)));
             }
         }
         let justify = matches!(kind, NodeKind::Par { justify: true, .. }) || self.justified(&lines);
@@ -773,6 +779,14 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
+                    ItemKind::Math(eq) => out.push((
+                        None,
+                        Inline::Math(OfficeMath {
+                            body: eq.body.clone(),
+                            size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
+                            display: None,
+                        }),
+                    )),
                     ItemKind::Mark(PointHint::Task { done, size, .. }) => {
                         let mut run = task_box(*done, main.unwrap_or(*size));
                         run.content.push(RunContent::Text(" ".into()));

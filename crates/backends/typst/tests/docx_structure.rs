@@ -1514,30 +1514,57 @@ fn a_superscript_joins_its_line_and_is_set_at_the_lines_size() {
     assert_eq!(st.size, raised.runs[0].size, "Word shrinks it itself");
 }
 
+const M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+/// Each `m:oMath` of the body: its math text, the OMML elements it holds,
+/// and the alignment of the `m:oMathPara` around it, where one is.
+fn office_math(w: &word::Word) -> Vec<(String, Vec<String>, Option<String>)> {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    doc.descendants()
+        .filter(|n| n.has_tag_name((M, "oMath")))
+        .map(|m| {
+            let text = m
+                .descendants()
+                .filter(|t| t.has_tag_name((M, "t")))
+                .filter_map(|t| t.text())
+                .collect();
+            let kinds = m
+                .descendants()
+                .filter(|e| e.tag_name().namespace() == Some(M))
+                .map(|e| e.tag_name().name().to_string())
+                .collect();
+            let jc = m
+                .parent()
+                .filter(|p| p.has_tag_name((M, "oMathPara")))
+                .and_then(|p| p.descendants().find(|c| c.has_tag_name((M, "jc"))))
+                .and_then(|jc| jc.attribute((M, "val")))
+                .map(str::to_string);
+            (text, kinds, jc)
+        })
+        .collect()
+}
+
 #[test]
-fn inline_math_is_a_picture_on_its_line_and_the_next_paragraph_keeps_its_pitch() {
+fn inline_math_is_office_math_on_its_line_and_the_next_paragraph_keeps_its_pitch() {
     let w = render(&format!(
         "{PAGE}Inline $x_i + y^2$ in a line.\n\nThe next paragraph.\n"
     ));
     let math = w.par("Inline  in a line.");
     let next = w.par("The next paragraph.");
     assert_eq!(math.line, next.line);
-    assert!(math.line.is_some_and(|l| l > 0), "{:?}", math.line);
-    let [picture] = &math.drawings[..] else {
-        panic!("{:?}", math.drawings)
+    assert!(math.drawings.is_empty(), "{:?}", math.drawings);
+    let [(text, kinds, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
     };
-    assert!(picture.picture && !picture.anchored);
-    assert_eq!(picture.descr.as_deref(), Some("x_i + y^2"));
-    assert!(
-        picture.position.is_some_and(|p| p < 0),
-        "lowered to the baseline"
-    );
-    assert!(w.has("docx::rasterized"), "{:?}", w.codes);
-    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    assert_eq!(text, "xi+y2");
+    assert!(kinds.contains(&"sSub".into()) && kinds.contains(&"sSup".into()));
+    assert_eq!(*jc, None, "inline, not a math paragraph");
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
 }
 
 #[test]
-fn display_math_is_one_centred_picture() {
+fn display_math_is_one_centred_math_paragraph() {
     let w = render(&format!(
         "{PAGE}Before.\n\n$ x = (a + b) / 2 $\n\nAfter the display.\n"
     ));
@@ -1548,15 +1575,41 @@ fn display_math_is_one_centred_picture() {
             .collect::<Vec<_>>(),
         ["Before.", "After the display."]
     );
-    let display = w
+    let [(text, kinds, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(text, "x=a+b2");
+    assert!(kinds.contains(&"f".into()), "{kinds:?}");
+    assert_eq!(jc.as_deref(), Some("center"));
+}
+
+#[test]
+fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         $ sum_(i=1)^n i $\n\n$ #box[boxed] + 1 $\n"
+    ));
+    let [(text, kinds, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(text, "i=1ni");
+    assert!(kinds.contains(&"nary".into()), "{kinds:?}");
+    assert_eq!(*jc, None, "a number beside it keeps it inline");
+    let numbered = w.body().into_iter().find(|p| p.text.ends_with("(1)"));
+    assert_eq!(numbered.map(|p| p.text).as_deref(), Some("\t\t(1)"));
+    let pictured = w
         .body()
         .into_iter()
         .find(|p| !p.drawings.is_empty())
         .expect("a picture paragraph");
-    assert_eq!(display.jc.as_deref(), Some("center"));
-    assert_eq!(
-        display.drawings[0].descr.as_deref(),
-        Some("x = (a + b) / 2")
+    assert!(w.has("docx::rasterized"), "{:?}", w.codes);
+    assert!(
+        pictured.drawings[0]
+            .descr
+            .as_deref()
+            .is_some_and(|d| d.contains("boxed")),
+        "{:?}",
+        pictured.drawings[0].descr
     );
 }
 

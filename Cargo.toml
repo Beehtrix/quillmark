@@ -82,6 +82,8 @@ typst-render = "0.15.1"
 # The encoder `typst-render` already carries, named to set its compression.
 png = "0.18"
 typst-svg = "0.15.1"
+# The math classes of the IR `typst-library` resolves an equation into.
+unicode-math-class = "0.1"
 
 # Intra-project dependencies
 quillmark-core = { version = "0.142.2", path = "crates/core" }

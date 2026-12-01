@@ -2587,6 +2587,7 @@ dependencies = [
  "typst-pdf",
  "typst-render",
  "typst-svg",
+ "unicode-math-class",
 ]
 
 [[package]]

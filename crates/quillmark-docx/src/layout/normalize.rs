@@ -8,8 +8,8 @@
 //! tree.
 
 use super::{
-    ArtifactKind, Child, Flow, ItemKind, ItemRef, LayoutDoc, Line, LineEnd, Node, NodeId, NodeKind,
-    PointHint, Rect, TextRun,
+    ArtifactKind, Child, Equation, Flow, ItemKind, ItemRef, LayoutDoc, Line, LineEnd, Node, NodeId,
+    NodeKind, PointHint, Rect, TextRun,
 };
 
 /// What only the layout engine knows of the text it set.
@@ -87,6 +87,7 @@ fn inline_item(doc: &LayoutDoc, r: ItemRef) -> bool {
         doc.item(r).kind,
         ItemKind::Text(_)
             | ItemKind::Raster { .. }
+            | ItemKind::Math(_)
             | ItemKind::Mark(
                 PointHint::Br | PointHint::FootnoteRef { .. } | PointHint::Task { .. }
             )
@@ -296,7 +297,7 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                     l.x1 = l.x1.max(t.origin[0] + t.width);
                     l.items.push(r);
                 }
-                ItemKind::Raster { rect, .. } => {
+                ItemKind::Raster { rect, .. } | ItemKind::Math(Equation { rect, .. }) => {
                     let on = lines.last_mut().filter(|l| {
                         l.page == r.page
                             && rect.y0 <= l.baseline + 1.0
@@ -423,7 +424,9 @@ fn logical_order(doc: &mut LayoutDoc, line: &mut Line) {
             .map(|r| {
                 match &doc.item(*r).kind {
                     ItemKind::Text(t) => at = t.origin[0],
-                    ItemKind::Raster { rect, .. } => at = rect.x0,
+                    ItemKind::Raster { rect, .. } | ItemKind::Math(Equation { rect, .. }) => {
+                        at = rect.x0
+                    }
                     _ => {}
                 }
                 (at, *r)
@@ -499,7 +502,9 @@ fn logical_order(doc: &mut LayoutDoc, line: &mut Line) {
 fn item_rect(doc: &LayoutDoc, r: ItemRef) -> Option<Rect> {
     match &doc.item(r).kind {
         ItemKind::Text(t) => Some(t.rect()),
-        ItemKind::Image { rect, .. } | ItemKind::Raster { rect, .. } => Some(*rect),
+        ItemKind::Image { rect, .. }
+        | ItemKind::Raster { rect, .. }
+        | ItemKind::Math(Equation { rect, .. }) => Some(*rect),
         ItemKind::Shape(s) => Some(s.rect),
         ItemKind::Mark(_) => None,
     }
