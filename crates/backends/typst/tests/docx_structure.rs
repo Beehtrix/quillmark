@@ -482,6 +482,15 @@ fn a_page_number_the_quill_tags_in_its_header_is_a_page_field() {
 }
 
 #[test]
+fn a_table_of_contents_with_letter_page_numbers_stays_live() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, numbering: \"a\")\n\
+         #outline()\n= Intro\nText.\n#pagebreak()\n= Second\n",
+    );
+    assert!(!w.has("docx::toc_frozen"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_number_beside_a_page_field_is_not_reported() {
     let w = render(&format!(
         "{SHORT}Form 2 #h(1fr) Page #counter(page).display()])\n\

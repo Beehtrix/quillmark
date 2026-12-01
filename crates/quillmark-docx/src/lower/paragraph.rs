@@ -572,7 +572,9 @@ impl<'a> Lower<'a> {
                         if page {
                             let numeral = shown.chars().all(|c| c.is_ascii_digit())
                                 || is_roman(shown, false)
-                                || is_roman(shown, true);
+                                || is_roman(shown, true)
+                                || (shown.len() == 1
+                                    && shown.chars().all(|c| c.is_ascii_alphabetic()));
                             self.toc_prefixed |= !numeral;
                         }
                         let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak));
