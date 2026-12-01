@@ -34,6 +34,7 @@ const BODY_NS: &[(&str, &str)] = &[
 
 /// The `.docx` package for `doc`.
 pub fn write_docx(doc: &Document) -> Vec<u8> {
+    debug_assert_eq!(doc.validate(), Ok(()));
     let mut ids = 0u32;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     let mut rels_parts = Vec::new();
@@ -375,10 +376,26 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         x.val("w:numId", &n.num.to_string());
         x.close("w:numPr");
     }
-    if let Some(b) = &p.bottom_border {
-        x.open("w:pBdr", &[]);
-        write_border(x, "w:bottom", &Some(b.clone()));
-        x.close("w:pBdr");
+    match (&p.frame, &p.bottom_border) {
+        (Some(f), _) => {
+            if let Some(b) = f.border() {
+                x.open("w:pBdr", &[]);
+                write_spaced_border(x, "w:top", &b, f.top);
+                write_spaced_border(x, "w:left", &b, f.left);
+                write_spaced_border(x, "w:bottom", &b, f.bottom);
+                write_spaced_border(x, "w:right", &b, f.right);
+                x.close("w:pBdr");
+            }
+            if let Some(fill) = &f.fill {
+                write_shade(x, fill);
+            }
+        }
+        (None, Some(b)) => {
+            x.open("w:pBdr", &[]);
+            write_border(x, "w:bottom", &Some(b.clone()));
+            x.close("w:pBdr");
+        }
+        (None, None) => {}
     }
     write_tabs(x, &p.tabs);
     on_off(x, "w:bidi", p.bidi);
@@ -526,11 +543,11 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     if r.underline {
         x.val("w:u", "single");
     }
+    if let Some(b) = &r.border {
+        write_spaced_border(x, "w:bdr", b, 0);
+    }
     if let Some(fill) = &r.shade {
-        x.empty(
-            "w:shd",
-            &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", fill)],
-        );
+        write_shade(x, fill);
     }
     match r.vert {
         Some(VertAlign::Superscript) => x.val("w:vertAlign", "superscript"),
@@ -855,17 +872,29 @@ fn solid(x: &mut Xml, color: &str) {
 
 fn write_border(x: &mut Xml, tag: &str, b: &Option<Border>) {
     match b {
-        Some(b) => x.empty(
-            tag,
-            &[
-                ("w:val", "single"),
-                ("w:sz", &b.size.to_string()),
-                ("w:space", "0"),
-                ("w:color", &b.color),
-            ],
-        ),
+        Some(b) => write_spaced_border(x, tag, b, 0),
         None => x.empty(tag, &[("w:val", "nil")]),
     }
+}
+
+/// A border `space` points outside what it surrounds.
+fn write_spaced_border(x: &mut Xml, tag: &str, b: &Border, space: u32) {
+    x.empty(
+        tag,
+        &[
+            ("w:val", "single"),
+            ("w:sz", &b.size.to_string()),
+            ("w:space", &space.to_string()),
+            ("w:color", &b.color),
+        ],
+    );
+}
+
+fn write_shade(x: &mut Xml, fill: &str) {
+    x.empty(
+        "w:shd",
+        &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", fill)],
+    );
 }
 
 fn write_borders(x: &mut Xml, tag: &str, b: &Borders) {
@@ -956,10 +985,7 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
                 write_borders(x, "w:tcBorders", b);
             }
             if let Some(fill) = &cp.fill {
-                x.empty(
-                    "w:shd",
-                    &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", fill)],
-                );
+                write_shade(x, fill);
             }
             on_off(x, "w:noWrap", cp.no_wrap);
             if let Some(m) = &cp.margins {

@@ -276,6 +276,9 @@ pub struct Shape {
     pub geometry: Geometry,
     pub fill: Option<Rgb>,
     pub stroke: Option<(f64, Rgb)>,
+    /// The shape is what the block or box of its node paints behind its
+    /// content, which sits this far inside it.
+    pub backdrop: Option<Sides>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -308,6 +311,13 @@ pub enum PointHint {
     Keep,
     /// The name a reader without the face should use for `family`.
     Font { family: String, alt: String },
+    /// A task item's box, ticked where `done`, on `baseline` in text of
+    /// `size`.
+    Task {
+        done: bool,
+        size: f64,
+        baseline: f64,
+    },
 }
 
 /// One level of a numbering scheme, as the quill describes it.

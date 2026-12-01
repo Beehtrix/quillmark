@@ -260,6 +260,9 @@ impl QuillWorld {
         {
             world.library = LazyHash::new(library);
         }
+        if let Some(library) = crate::links::with_rule(&world, &world.library) {
+            world.library = LazyHash::new(library);
+        }
         Ok(world)
     }
 

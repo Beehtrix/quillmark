@@ -44,11 +44,17 @@ const PRELUDE: &str = r#"{
         sticky: it.at("sticky", default: false), breakable: it.at("breakable", default: true),
         above: it.at("above", default: auto), below: it.at("below", default: auto),
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
-        dir: text.dir, lang: text.lang)
+        dir: text.dir, lang: text.lang,
+        fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
+        inset: it.at("inset", default: none))
       it
       h(hint: "block", edge: "close")
     },
-    box: it => { h(hint: "box", edge: "open"); it; h(hint: "box", edge: "close") },
+    box: it => {
+      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
+      it
+      h(hint: "box", edge: "close")
+    },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,

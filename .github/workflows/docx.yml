@@ -1,0 +1,57 @@
+name: Word export
+
+# A Word file is checked here by a program that opens one. CI's Rust tests read
+# the package back as XML, which holds a file Word or LibreOffice refuses as
+# readily as one it opens. Its own workflow so the path filter applies: the
+# LibreOffice install costs a minute that only a change to the export earns.
+on:
+  pull_request:
+    paths:
+      - crates/quillmark-docx/**
+      - crates/backends/typst/src/docx/**
+      - crates/backends/typst/src/hints.typ
+      - crates/backends/typst/src/lib.typ.template
+      - crates/fixtures/resources/quills/**
+      - scripts/check-docx.sh
+      - .github/workflows/docx.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  libreoffice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install LibreOffice Writer and poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer-nogui poppler-utils
+
+      - name: Build the CLI
+        run: cargo build -p quillmark-cli --locked
+
+      - name: Open each fixture's Word export
+        run: ./scripts/check-docx.sh

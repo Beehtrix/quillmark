@@ -1,7 +1,10 @@
 //! Which link targets an export carries as links: the one rule the Word
 //! lowering and the Typst backend's markdown links share.
 
-/// Whether `url` is an `http`, `https`, `mailto` or `tel` URL, or names no
+/// The schemes a carried URL may name.
+pub const SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
+
+/// Whether `url` names a scheme of [`SCHEMES`], or names no
 /// scheme, as a fragment or a relative reference does. The scheme is read past
 /// the whitespace and controls a browser strips, up to the first `/`, `?` or
 /// `#`, so `java\tscript:` is a scheme and `a/b:c` is not.
@@ -14,10 +17,7 @@ pub fn carried(url: &str) -> bool {
     let Some((scheme, _)) = head.split_once(':') else {
         return true;
     };
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "http" | "https" | "mailto" | "tel"
-    )
+    SCHEMES.contains(&scheme.to_ascii_lowercase().as_str())
 }
 
 #[cfg(test)]

@@ -89,6 +89,19 @@ impl Reader<'_> {
                     None => self.push(Key::Bracket(kind), None, false),
                 }
             }
+            "task" => {
+                if close {
+                    self.close_bracket(Bracket::Task);
+                    return;
+                }
+                self.ink(ItemKind::Mark(PointHint::Task {
+                    done: matches!(get("done"), Value::Bool(true)),
+                    size: self.text_size(),
+                    baseline: at.y.to_pt(),
+                }));
+                self.push(Key::Bracket(Bracket::Task), None, false);
+            }
+            "unlinked" => self.tally.count(Code::LinkScript, "", 1),
             "break" => {
                 let to = match get("to") {
                     Value::Str(s) if s.as_str() == "odd" => Some(Parity::Odd),
@@ -179,9 +192,16 @@ impl Reader<'_> {
                 match self.top() {
                     Some(_) => {
                         let block = matches!(kind, NodeKind::Block { .. });
+                        let boxed = block || kind == NodeKind::NoBreak;
                         let node = self.add_node(kind);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
+                        }
+                        let painted = !matches!(get("fill"), Value::None)
+                            || !matches!(get("stroke"), Value::None | Value::Dict(_));
+                        if boxed && painted {
+                            self.backdrops
+                                .insert(node, (inset(&get("inset"), size), None));
                         }
                         self.push(key, Some(node), false);
                     }
@@ -249,6 +269,23 @@ pub(super) fn length(v: &Value, size: f64) -> Option<f64> {
         Value::Length(l) => Some(l.abs.to_pt() + l.em.get() * size),
         Value::Relative(r) if r.rel.is_zero() => Some(r.abs.abs.to_pt() + r.abs.em.get() * size),
         _ => None,
+    }
+}
+
+/// A block's inset, an `em` resolved against `size` and a ratio left out.
+fn inset(v: &Value, size: f64) -> Sides {
+    let side = |k: &str| {
+        match v {
+            Value::Dict(d) => d.get(k).ok().and_then(|v| length(v, size)),
+            v => length(v, size),
+        }
+        .unwrap_or(0.0)
+    };
+    Sides {
+        top: side("top"),
+        right: side("right"),
+        bottom: side("bottom"),
+        left: side("left"),
     }
 }
 

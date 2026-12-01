@@ -15,7 +15,7 @@ pub type Emu = i64;
 /// A whole Word document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Document {
-    /// At least one. The last section's properties close the body.
+    /// The last section's properties close the body.
     pub sections: Vec<Section>,
     pub headers: Vec<Blocks>,
     pub footers: Vec<Blocks>,
@@ -240,10 +240,39 @@ pub struct ParProps {
     pub outline_level: Option<u8>,
     /// A rule drawn below the paragraph, from its left indent to its right.
     pub bottom_border: Option<Border>,
+    /// A box around the paragraph. Word draws one box around consecutive
+    /// paragraphs whose frames and indents are equal.
+    pub frame: Option<Frame>,
     /// Properties of the paragraph mark.
     pub mark: Option<RunProps>,
     /// The paragraph's base direction is right to left.
     pub bidi: bool,
+}
+
+/// A paragraph's fill and the line around it, each side this many points
+/// outside the text. A frame with no line pads its fill.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    /// `RRGGBB`.
+    pub fill: Option<String>,
+    pub line: Option<Border>,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
+impl Frame {
+    /// The line Word draws on each side: the frame's own, else a hairline
+    /// in its fill, which carries the padding.
+    pub fn border(&self) -> Option<Border> {
+        self.line.clone().or_else(|| {
+            Some(Border {
+                size: 2,
+                color: self.fill.clone()?,
+            })
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -376,6 +405,8 @@ pub struct RunProps {
     pub position: Option<i32>,
     pub size: Option<HalfPoints>,
     pub underline: bool,
+    /// A line around the run.
+    pub border: Option<Border>,
     /// A background fill, `RRGGBB`, as cell shading on the run.
     pub shade: Option<String>,
     pub vert: Option<VertAlign>,

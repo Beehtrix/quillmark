@@ -298,7 +298,6 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
     for plate in [
         "#place(top, dy: 100pt, line(length: 50%))\nText.\n",
         "#line(start: (0pt, 0pt), end: (100pt, 20pt))\nText.\n",
-        "#block(fill: luma(230), inset: 6pt)[A callout.]\n",
     ] {
         let w = render(&format!("{PAGE}{plate}"));
         assert!(w.body().iter().all(|p| !p.rule), "{plate}");
@@ -335,6 +334,59 @@ fn a_table_keeps_with_what_its_block_or_figure_keeps_it_with() {
     assert!(
         w.par("Cell").keep_next,
         "a figure's table keeps with its caption"
+    );
+}
+
+#[test]
+fn a_centred_text_box_is_as_wide_as_its_wrapped_lines_and_centred_on_them() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 20pt)\n\
+         #place(top + left, dx: 50pt, dy: 20pt, block(width: 120pt, \
+         align(center)[Several words that wrap over a few lines here]))\n\
+         #place(top + left, dx: 200pt, dy: 120pt, block(width: 100pt, align(center)[Alone]))\n\
+         Text.\n",
+    );
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let span = |text: &str| -> (f64, f64) {
+        let anchor = doc
+            .descendants()
+            .find(|n| {
+                n.tag_name().name() == "anchor"
+                    && n.descendants()
+                        .any(|t| t.text().is_some_and(|t| t.contains(text)))
+            })
+            .expect("the text box");
+        let child = |name: &str| {
+            anchor
+                .children()
+                .find(|c| c.tag_name().name() == name)
+                .expect("a child")
+        };
+        let x: f64 = child("positionH")
+            .descendants()
+            .find_map(|n| n.text())
+            .expect("an offset")
+            .parse()
+            .unwrap();
+        let cx: f64 = child("extent").attribute("cx").unwrap().parse().unwrap();
+        (x / 12700.0, cx / 12700.0)
+    };
+    let (x, width) = span("Several");
+    assert!(
+        (100.0..=130.0).contains(&width),
+        "wrapped lines set in 120 pt sit in a box {width} pt wide"
+    );
+    assert!(
+        (x + width / 2.0 - 130.0).abs() < 8.0,
+        "box centred at {}",
+        x + width / 2.0
+    );
+    let (x, width) = span("Alone");
+    assert!(
+        (x + width / 2.0 - 270.0).abs() < 1.0,
+        "one line's box is centred at {}",
+        x + width / 2.0
     );
 }
 
@@ -2030,4 +2082,69 @@ fn right_to_left_text_is_stored_in_reading_order_and_marked_right_to_left() {
 
     let w = word::render_hosted(&format!("{PAGE}{fonts}#set text(lang: \"he\")\n- פריט\n"));
     assert!(w.has("docx::direction_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_task_box_is_a_ballot_box_character_ahead_of_its_items_text() {
+    let w = render(&format!(
+        "{PAGE}- #qm._qm-task(false)[open]\n- #qm._qm-task(true)[done]\n- #qm._qm-task(true)[]\n"
+    ));
+    let body = w.body();
+    let texts: Vec<&str> = body.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["\u{2610} open", "\u{2612} done", "\u{2612}"]);
+    assert!(body.iter().all(|p| p.drawings.is_empty()), "{body:#?}");
+}
+
+/// The `w:shd` fill of each `tag` (`pPr` or `rPr`) under the paragraph
+/// whose text is `text`.
+fn fills(w: &word::Word, text: &str, tag: &str) -> Vec<String> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    par(&document, text)
+        .descendants()
+        .filter(|n| n.has_tag_name(tag))
+        .filter_map(|n| n.children().find(|c| c.has_tag_name("shd")))
+        .filter_map(|n| attr(n, "fill"))
+        .collect()
+}
+
+#[test]
+fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
+    let body = |paint: &str| {
+        format!(
+            "{PAGE}Before #box(fill: yellow)[inline] it.\n\n\
+             #block({paint}inset: 8pt)[One\n\nTwo]\n\nAfter.\n"
+        )
+    };
+    let plain = render(&body(""));
+    let w = render(&body("fill: luma(230), radius: 4pt, "));
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()));
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    assert_eq!(fills(&w, "Before inline it.", "rPr"), ["FFDC00"]);
+    assert_eq!(fills(&w, "One", "pPr"), ["E6E6E6"]);
+    assert_eq!(fills(&w, "Two", "pPr"), ["E6E6E6"]);
+    assert!(fills(&w, "After.", "pPr").is_empty());
+
+    let before = |w: &word::Word, text: &str| {
+        let body = w.body();
+        let p = body.iter().find(|p| p.text == text).expect("paragraph");
+        p.space_before.expect("space before")
+    };
+    let edge = 8 * 20 + 5;
+    for (text, edges) in [("One", edge), ("Two", 0), ("After.", edge)] {
+        let (painted, plain) = (before(&w, text), before(&plain, text));
+        assert!(
+            (painted + edges - plain).abs() <= 1,
+            "{text}: {painted} {plain}"
+        );
+    }
+}
+
+#[test]
+fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: luma(230), inset: 8pt)[Text\n\n#table(columns: 2, [a], [b])]\n"
+    ));
+    assert!(fills(&w, "Text", "pPr").is_empty());
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 1);
 }

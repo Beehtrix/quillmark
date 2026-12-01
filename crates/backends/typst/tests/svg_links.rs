@@ -38,3 +38,58 @@ fn link_hrefs_parse_as_xml_and_decode_to_the_url() {
         .collect();
     assert_eq!(hrefs, [(Some(URL), Some(URL)), (Some(TILED), Some(TILED))]);
 }
+
+/// The link.rs allowlist's cases, as a quill builds them.
+#[test]
+fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
+    let carried = [
+        "https://example.com",
+        "MAILTO:a@b.c",
+        "notes/a.txt",
+        "a/b:c",
+    ];
+    let refused = [
+        "javascript:alert(1)",
+        " JavaScript:x",
+        "java\\tscript:x",
+        "data:text/html,x",
+        "file:///etc/passwd",
+        "ms-word:ofe|u|http://evil/x.docx",
+        "https://example.com/\\u{1}",
+    ];
+    let links: String = carried
+        .iter()
+        .chain(&refused)
+        .map(|url| format!("#link(\"{url}\")[text]\n\n"))
+        .collect();
+    let plate = format!("#set page(width: 200pt, height: 400pt)\n{links}");
+    let quill =
+        common::quill_with_plate(&common::yaml("schema:\n  main:\n    fields: {}\n"), &plate);
+    let session = TypstBackend::default()
+        .open(&quill, &serde_json::json!({}), common::test_date())
+        .expect("compiles");
+    let render = |format| {
+        session
+            .render(&RenderOptions::default().with_output_format(format))
+            .expect("render")
+            .artifacts[0]
+            .bytes
+            .clone()
+    };
+
+    let svg = String::from_utf8(render(OutputFormat::Svg)).expect("svg is text");
+    let doc = roxmltree::Document::parse(&svg).unwrap_or_else(|e| panic!("{e}: {svg}"));
+    let hrefs: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("a"))
+        .filter_map(|a| a.attribute("href"))
+        .collect();
+    assert_eq!(hrefs, carried);
+
+    let pdf = render(OutputFormat::Pdf);
+    let holds = |needle: &str| pdf.windows(needle.len()).any(|w| w == needle.as_bytes());
+    assert!(holds("https://example.com"));
+    for needle in ["alert", "passwd", "evil"] {
+        assert!(!holds(needle), "{needle}");
+    }
+}

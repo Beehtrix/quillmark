@@ -33,6 +33,14 @@ fn every_par_prop() -> ParProps {
             size: 4,
             color: "000000".into(),
         }),
+        frame: Some(Frame {
+            fill: Some("EEEEEE".into()),
+            line: None,
+            top: 4,
+            right: 8,
+            bottom: 4,
+            left: 8,
+        }),
         tabs: vec![TabStop {
             kind: TabKind::Right,
             pos: 9360,
@@ -72,6 +80,10 @@ fn every_run_prop() -> RunProps {
         position: Some(-3),
         size: Some(21),
         underline: true,
+        border: Some(Border {
+            size: 4,
+            color: "00FF00".into(),
+        }),
         shade: Some("0000FF".into()),
         vert: Some(VertAlign::Superscript),
         lang: Some("en-US".into()),
@@ -397,6 +409,7 @@ const PPR: &[&str] = &[
     "widowControl",
     "numPr",
     "pBdr",
+    "shd",
     "tabs",
     "bidi",
     "spacing",
@@ -422,6 +435,7 @@ const RPR: &[&str] = &[
     "sz",
     "szCs",
     "u",
+    "bdr",
     "shd",
     "vertAlign",
     "rtl",
@@ -759,5 +773,49 @@ fn a_tab_in_text_is_written_as_a_tab_and_no_text_holds_one() {
     assert_eq!(
         preserved.attribute(("http://www.w3.org/XML/1998/namespace", "space")),
         Some("preserve")
+    );
+}
+
+#[test]
+fn validate_names_each_reference_a_document_misplaces() {
+    use quillmark_docx::validate::Violation;
+
+    let holding = |content: RunContent| Blocks {
+        blocks: Vec::new(),
+        last: Paragraph {
+            props: ParProps::default(),
+            content: vec![Inline::Run(Run {
+                props: RunProps::default(),
+                content: vec![content],
+            })],
+        },
+    };
+    let text_box = |body: Blocks| {
+        RunContent::Drawing(anchored(DrawingContent::TextBox(TextBox {
+            body,
+            wrap: true,
+        })))
+    };
+    let mut doc = kitchen();
+    assert_eq!(doc.validate(), Ok(()));
+
+    let pictures = doc.media.len();
+    doc.headers.push(holding(RunContent::FootnoteRef(0)));
+    doc.footers.push(holding(RunContent::Drawing(anchored(
+        DrawingContent::Picture(pictures),
+    ))));
+    doc.footnotes.push(Footnote {
+        body: holding(text_box(holding(text_box(holding(RunContent::Tab))))),
+    });
+    assert_eq!(
+        doc.validate(),
+        Err(vec![
+            Violation::FootnoteRefOutsideBody,
+            Violation::Dangling {
+                what: "picture",
+                index: pictures
+            },
+            Violation::TextBoxInTextBox,
+        ])
     );
 }

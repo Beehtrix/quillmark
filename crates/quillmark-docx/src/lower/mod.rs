@@ -423,13 +423,36 @@ impl<'a> Lower<'a> {
                 self.consumed.insert(r);
                 vec![Entry::Break]
             }
+            ItemKind::Mark(PointHint::Task {
+                done,
+                size,
+                baseline,
+            }) => {
+                self.consumed.insert(r);
+                let p = Paragraph {
+                    props: space::line_props(1.2 * size, false),
+                    content: vec![Inline::Run(paragraph::task_box(*done, *size))],
+                };
+                let at = Placed {
+                    page: r.page,
+                    baseline: *baseline,
+                    pitch: 1.2 * size,
+                    key: None,
+                    spacing: 0.0,
+                    object: false,
+                    rule: false,
+                    end: Prev::Bottom(r.page, *baseline),
+                    bottom: None,
+                };
+                vec![Entry::Par(p, at)]
+            }
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
                 let decoration = matches!(
                     self.kind(self.doc.item(r).node),
                     NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
                 );
-                if decoration {
+                if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
                     return Vec::new();
                 }
                 vec![Entry::Drawing(r.page, self.shape(shape))]

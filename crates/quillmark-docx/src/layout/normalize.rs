@@ -87,7 +87,9 @@ fn inline_item(doc: &LayoutDoc, r: ItemRef) -> bool {
         doc.item(r).kind,
         ItemKind::Text(_)
             | ItemKind::Raster { .. }
-            | ItemKind::Mark(PointHint::Br | PointHint::FootnoteRef { .. })
+            | ItemKind::Mark(
+                PointHint::Br | PointHint::FootnoteRef { .. } | PointHint::Task { .. }
+            )
     )
 }
 

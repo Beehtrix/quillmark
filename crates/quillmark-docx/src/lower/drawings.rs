@@ -1,5 +1,6 @@
 use crate::layout::{
-    ArtifactKind, Child, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, NodeId, NodeKind, Rect,
+    ArtifactKind, Child, Flow, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
+    NodeKind, Rect,
 };
 use crate::model::{
     Anchor, Block, Blocks, Border, Drawing, DrawingContent, Indent, Line, Media, MediaKind,
@@ -163,6 +164,43 @@ impl<'a> Lower<'a> {
         )]
     }
 
+    /// The backdrop of painted block or box `n` on `page`.
+    pub(super) fn backdrop(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
+        self.doc.nodes[n].children.iter().find_map(|c| match c {
+            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                ItemKind::Shape(s) if s.backdrop.is_some() => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Whether Word can paint `n`'s backdrop as the shading and borders of
+    /// its text: `n` holds running text and nothing else that draws.
+    pub(super) fn framed(&self, n: NodeId) -> bool {
+        let mut text = false;
+        for m in self.doc.subtree(n) {
+            let kind = self.kind(m);
+            if m != n && !matches!(kind.flow(), Flow::Paragraph | Flow::Inline | Flow::Bracket) {
+                return false;
+            }
+            let decoration = matches!(
+                kind,
+                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+            );
+            for c in &self.doc.nodes[m].children {
+                let Child::Item(r) = c else { continue };
+                match &self.doc.item(*r).kind {
+                    ItemKind::Text(_) => text = true,
+                    ItemKind::Mark(_) => {}
+                    ItemKind::Shape(s) if decoration || (m == n && s.backdrop.is_some()) => {}
+                    _ => return false,
+                }
+            }
+        }
+        text
+    }
+
     /// The shapes inside `n`'s inline content that no decoration explains,
     /// which a paragraph holds as anchored drawings.
     pub(super) fn inline_shapes(&mut self, n: NodeId) -> Vec<Entry> {
@@ -256,9 +294,33 @@ impl<'a> Lower<'a> {
             .flat_map(|m| self.doc.nodes[m].lines.iter())
             .map(|l| self.excess(l))
             .fold(0.0, f64::max);
+        let wraps = self
+            .doc
+            .subtree(n)
+            .into_iter()
+            .flat_map(|m| self.doc.nodes[m].lines.iter())
+            .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
+        let tight = rect.width() + 2.0 + excess;
+        // The room either side of the ink: the column's where the ink sits
+        // in the column, else the page's.
+        let (lo, hi) = if rect.x0 >= col_left && rect.x1 <= col_left + col_width {
+            (col_left, col_left + col_width)
+        } else {
+            (0.0, size[0])
+        };
+        let centre = (rect.x0 + rect.x1) / 2.0;
         let (x, width, wrap) = match align {
-            HAlign::Start => (rect.x0, rect.width() + 2.0 + excess, false),
-            _ => (col_left, col_width, true),
+            HAlign::Start => (rect.x0, tight, false),
+            // Wrapped lines fill the width Typst wrapped them in, so the ink
+            // gives it; a single line takes all the room there is, since a
+            // wider face in Word must not wrap it.
+            HAlign::End if wraps => (rect.x1 - tight, tight, true),
+            HAlign::End => (lo.min(rect.x0), rect.x1 - lo.min(rect.x0), true),
+            _ if wraps => (centre - tight / 2.0, tight, true),
+            _ => {
+                let half = (centre - lo).min(hi - centre).max(tight / 2.0);
+                (centre - half, 2.0 * half, true)
+            }
         };
         let inner = Ctx {
             left: x,
