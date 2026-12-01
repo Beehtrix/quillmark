@@ -3,8 +3,11 @@
 //!
 //! Points, `f64`, the page's top-left corner as origin, every length
 //! absolute. Nothing here names a Word concept or a Typst element: a reader
-//! fills it from its own engine's output, and lowering turns
-//! it into a [`Document`](crate::model::Document).
+//! fills it from its own engine's output, [`normalize`](normalize::normalize)
+//! completes it, and lowering turns it into a
+//! [`Document`](crate::model::Document).
+
+pub mod normalize;
 
 /// An index into [`LayoutDoc::nodes`]. Node 0 is the root.
 pub type NodeId = usize;
@@ -584,37 +587,76 @@ pub enum NodeKind {
     RawLine,
 }
 
+/// How a node sits in the flow of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    /// Its content is one Word paragraph.
+    Paragraph,
+    /// It sits inside a line of text.
+    Inline,
+    /// It brackets content of either kind, and a paragraph reads through
+    /// one that holds inline content only.
+    Bracket,
+    /// It holds paragraphs and other containers.
+    Container,
+}
+
 impl NodeKind {
+    /// Names every variant, so a new one is classified before it compiles.
+    pub fn flow(&self) -> Flow {
+        match self {
+            NodeKind::Par { .. }
+            | NodeKind::Heading { .. }
+            | NodeKind::ListBody
+            | NodeKind::InlineRun { .. }
+            | NodeKind::Caption
+            | NodeKind::Unstructured
+            | NodeKind::RawLine => Flow::Paragraph,
+            NodeKind::Strong
+            | NodeKind::Emph
+            | NodeKind::Underline
+            | NodeKind::Strike
+            | NodeKind::Highlight { .. }
+            | NodeKind::Sub
+            | NodeKind::Super
+            | NodeKind::Link { .. }
+            | NodeKind::NoBreak
+            | NodeKind::Hint(BracketHint::Label { .. })
+            | NodeKind::TocFill
+            | NodeKind::TocPage => Flow::Inline,
+            NodeKind::Block { .. }
+            | NodeKind::Align { .. }
+            | NodeKind::Hint(
+                BracketHint::List { .. }
+                | BracketHint::Role { .. }
+                | BracketHint::Tabbed
+                | BracketHint::Chrome,
+            ) => Flow::Bracket,
+            NodeKind::Root
+            | NodeKind::Columns { .. }
+            | NodeKind::Figure
+            | NodeKind::Table { .. }
+            | NodeKind::Cell { .. }
+            | NodeKind::List { .. }
+            | NodeKind::ListLabel
+            | NodeKind::Place { .. }
+            | NodeKind::Artifact { .. }
+            | NodeKind::Footnote
+            | NodeKind::PageNumber
+            | NodeKind::Toc { .. }
+            | NodeKind::TocEntry { .. }
+            | NodeKind::Quote
+            | NodeKind::Raw => Flow::Container,
+        }
+    }
+
     /// A node whose content Word holds as one paragraph.
     pub fn forms_paragraph(&self) -> bool {
-        matches!(
-            self,
-            NodeKind::Par { .. }
-                | NodeKind::Heading { .. }
-                | NodeKind::ListBody
-                | NodeKind::InlineRun { .. }
-                | NodeKind::Caption
-                | NodeKind::Unstructured
-                | NodeKind::RawLine
-        )
+        self.flow() == Flow::Paragraph
     }
 
     /// A node that sits inside a line of text.
     pub fn is_inline(&self) -> bool {
-        matches!(
-            self,
-            NodeKind::Strong
-                | NodeKind::Emph
-                | NodeKind::Underline
-                | NodeKind::Strike
-                | NodeKind::Highlight { .. }
-                | NodeKind::Sub
-                | NodeKind::Super
-                | NodeKind::Link { .. }
-                | NodeKind::NoBreak
-                | NodeKind::Hint(BracketHint::Label { .. })
-                | NodeKind::TocFill
-                | NodeKind::TocPage
-        )
+        self.flow() == Flow::Inline
     }
 }
