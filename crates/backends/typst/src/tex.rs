@@ -20,8 +20,21 @@ const CODE: &str = "typst::unsupported_tex";
 /// further in flat.
 const MAX_DEPTH: usize = 32;
 
-/// The Typst equation for `tex`: `$…$`, or `$ … $` where `display`.
+/// The Typst equation for `tex`, with `tex` as its alt text, which a PDF/UA
+/// export requires of every equation.
 pub(crate) fn equation(tex: &str, display: bool) -> String {
+    let math = math(tex, display);
+    match tex.trim() {
+        "" => math,
+        alt => format!(
+            "#[#set math.equation(alt: \"{}\");{math}]",
+            crate::emit::escape_string(alt)
+        ),
+    }
+}
+
+/// `tex` as Typst math: `$…$`, or `$ … $` where `display`.
+fn math(tex: &str, display: bool) -> String {
     let body = lower(tex).markup;
     match (display, body.is_empty()) {
         (true, _) => format!("$ {body} $"),
@@ -1319,7 +1332,7 @@ mod tests {
             r"\begin{cases}{a\\}\end{cases}",
             r"a\\",
         ] {
-            let markup = equation(tex, false);
+            let markup = math(tex, false);
             assert!(
                 markup.ends_with(" $") || !markup.trim_end_matches('$').ends_with('\\'),
                 "{tex:?} lowered to {markup:?}"

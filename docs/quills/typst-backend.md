@@ -182,7 +182,7 @@ The renderer is read from the state's final value, so the update may stand anywh
 
 ### Footnotes and equations
 
-A footnote lowers to Typst's `footnote`, so `#set footnote(..)` and `#set footnote.entry(..)` style it. An equation lowers to Typst math, inline or on its own line, so `#set math.equation(..)` and `#show math.equation: ..` reach it.
+A footnote lowers to Typst's `footnote`, so `#set footnote(..)` and `#set footnote.entry(..)` style it. An equation lowers to Typst math, inline or on its own line, so `#set math.equation(..)` and `#show math.equation: ..` reach it. Its TeX source is its alt text, which a PDF/UA export requires of every equation.
 
 Typst sets an equation in `New Computer Modern Math` and lays one out only in a font with a math table. A quill shipping no font of that family has the backend's embedded Noto Sans Math answer to the name, as well as to its own, so equations draw whatever text fonts the quill ships; a plate naming `New Computer Modern Math` gets that sans face. To set them in a math font of its own, a quill bundles it and names it:
 
