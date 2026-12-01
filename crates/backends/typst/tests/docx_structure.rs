@@ -1647,6 +1647,33 @@ fn inline_math_is_office_math_on_its_line_and_the_next_paragraph_keeps_its_pitch
 }
 
 #[test]
+fn a_styled_letter_is_its_plain_letter_in_omml_style() {
+    let w = render(&format!("{PAGE}Inline $cal(L) + bb(R) + bold(v)$ here.\n"));
+    let [(text, _, _)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(text, "L+R+v");
+    let xml = w.xml("word/document.xml");
+    for scr in ["script", "double-struck"] {
+        assert!(xml.contains(&format!("<m:scr m:val=\"{scr}\"/>")), "{scr}");
+    }
+}
+
+#[test]
+fn a_function_name_is_a_word_function_and_text_keeps_its_spaces() {
+    let w = render(&format!(
+        "{PAGE}$ lim_(x -> 0) (sin x) / x = cases(x & \"if\" x > 0, 0 & \"else\") $\n"
+    ));
+    let [(text, kinds, _)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(kinds.iter().filter(|k| *k == "func").count(), 2, "{kinds:?}");
+    assert!(text.contains("if x"), "{text:?}");
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("<m:mcJc m:val=\"right\"/>"), "cases set flush left");
+}
+
+#[test]
 fn display_math_is_one_centred_math_paragraph() {
     let w = render(&format!(
         "{PAGE}Before.\n\n$ x = (a + b) / 2 $\n\nAfter the display.\n"
