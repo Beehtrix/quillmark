@@ -287,8 +287,14 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
         "a sticky block keeps its rule with what follows"
     );
     assert_eq!(body[at + 2].text, "Some text.");
-    assert!(!w.has("docx::place_anchored"), "{:?}", w.codes);
 
+    let anchored = |w: &word::Word| {
+        w.body()
+            .into_iter()
+            .flat_map(|p| p.drawings)
+            .filter(|d| d.anchored)
+            .count()
+    };
     for plate in [
         "#place(top, dy: 100pt, line(length: 50%))\nText.\n",
         "#line(start: (0pt, 0pt), end: (100pt, 20pt))\nText.\n",
@@ -296,13 +302,14 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
     ] {
         let w = render(&format!("{PAGE}{plate}"));
         assert!(w.body().iter().all(|p| !p.rule), "{plate}");
-        assert!(w.has("docx::place_anchored"), "{plate}: {:?}", w.codes);
+        assert!(anchored(&w) > 0, "{plate}");
+        assert!(!w.has("docx::shape_dropped"), "{plate}: {:?}", w.codes);
     }
     let w = render(&format!(
         "{PAGE}#underline[under] #strike[struck] #highlight[lit]\n\
          #table(columns: 2, [a], [b])\n"
     ));
-    assert!(!w.has("docx::place_anchored"), "{:?}", w.codes);
+    assert_eq!(anchored(&w), 0);
     assert!(!w.has("docx::shape_dropped"), "{:?}", w.codes);
 }
 

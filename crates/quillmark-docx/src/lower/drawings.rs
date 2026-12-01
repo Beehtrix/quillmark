@@ -9,7 +9,6 @@ use crate::model::{
 use super::paragraph::read_into;
 use super::space::{self, Entry, Placed, Prev};
 use super::{Ctx, Lower, hex, tw};
-use crate::notice::Code;
 
 pub(super) const EMU_PER_PT: f64 = 12700.0;
 
@@ -198,9 +197,6 @@ impl<'a> Lower<'a> {
                     continue;
                 };
                 self.consumed.insert(r);
-                if self.boxed == 0 {
-                    self.tally.count(Code::PlaceAnchored, "", 1);
-                }
                 self.z += 1;
                 let placement = Placement::Anchor(Anchor {
                     x: emu(rect.x0),

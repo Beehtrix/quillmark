@@ -338,7 +338,6 @@ impl<'a> Lower<'a> {
             out.extend(self.inline_images(n));
             for place in self.inline_places(n) {
                 let drawings = self.text_box(place, ctx);
-                self.tally.count(Code::PlaceAnchored, "", 1);
                 out.extend(drawings.into_iter().map(|d| Entry::Drawing(first.page, d)));
             }
         }
