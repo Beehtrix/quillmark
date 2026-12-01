@@ -983,7 +983,49 @@ fn workspace_writes_the_helper_and_prints_the_typst_command() {
     assert!(early.contains("--creation-timestamp=-43200 "), "{early}");
 }
 
-/// A package the load skips for its manifest fails a render as a missing
+/// `--standalone` takes a bundle, writes the quill beside the workspace, and
+/// prints a command that names only paths inside the directory.
+#[test]
+fn workspace_standalone_writes_a_directory_that_names_no_quill() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bundle = dir.path().join("taro.quill");
+    ok(&[
+        "pack",
+        taro().to_str().unwrap(),
+        "-o",
+        bundle.to_str().unwrap(),
+    ]);
+    let out = dir.path().join("ws");
+    let export = || {
+        run(&[
+            "workspace",
+            bundle.to_str().unwrap(),
+            "--standalone",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+    };
+    let first = export();
+    let stdout = String::from_utf8_lossy(&first.stdout);
+    assert!(first.status.success(), "{stdout}");
+    assert!(out.join("plate.typ").is_file());
+    assert!(
+        out.join("packages/local/quillmark-helper/0.2.0/lib.typ")
+            .is_file()
+    );
+    let command = stdout
+        .lines()
+        .find(|l| l.contains("typst compile"))
+        .unwrap_or_else(|| panic!("no typst command: {stdout}"));
+    assert!(
+        command.starts_with(&format!("cd {} && ", out.display()))
+            && command.contains("--package-path packages --font-path fonts ")
+            && command.ends_with(" plate.typ"),
+        "{command}"
+    );
+    assert!(export().status.success(), "a second export was refused");
+}
+
 /// file. The load's warning prints with the others ahead of that error, and
 /// `workspace`, which compiles nothing, prints it too.
 #[test]
@@ -1043,7 +1085,7 @@ fn workspace_refuses_a_directory_inside_the_quill() {
 }
 
 /// A second export into the same directory leaves nothing of the first, and a
-/// directory holding `fonts/` no export wrote is refused untouched.
+/// directory holding a file no export wrote is refused untouched.
 #[test]
 fn workspace_replaces_an_earlier_export_and_refuses_a_foreign_one() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1056,8 +1098,8 @@ fn workspace_replaces_an_earlier_export_and_refuses_a_foreign_one() {
     assert!(!stale.exists());
 
     let foreign = dir.path().join("home");
-    std::fs::create_dir_all(foreign.join("fonts")).expect("mkdir");
-    std::fs::write(foreign.join("fonts/mine.ttf"), b"x").expect("write font");
+    std::fs::create_dir_all(&foreign).expect("mkdir");
+    std::fs::write(foreign.join("plate.typ"), b"mine").expect("write file");
     let refused = run(&[
         "workspace",
         quill.to_str().unwrap(),
@@ -1065,7 +1107,7 @@ fn workspace_replaces_an_earlier_export_and_refuses_a_foreign_one() {
         foreign.to_str().unwrap(),
     ]);
     assert_eq!(refused.status.code(), Some(1));
-    assert!(foreign.join("fonts/mine.ttf").exists());
+    assert_eq!(std::fs::read(foreign.join("plate.typ")).unwrap(), b"mine");
 }
 
 /// A path the shell would split is quoted in the printed command.

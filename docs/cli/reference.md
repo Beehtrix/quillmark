@@ -29,7 +29,7 @@ cargo install quillmark-cli --locked
 
 Run `validate` when a quill changes and `check` when a document does: `validate` checks the quill itself, and `check` checks documents against it.
 
-Every command but `workspace` takes a quill as its directory or as a `.quill` bundle, the one file [`pack`](#pack) writes.
+Every command takes a quill as its directory or as a `.quill` bundle, the one file [`pack`](#pack) writes, except `workspace` without `--standalone`, which takes the directory.
 
 ### render
 
@@ -238,9 +238,10 @@ quillmark workspace [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 **Options:**
 
-- `-o <DIR>` / `--output <DIR>`: Workspace directory (default: `quillmark-workspace`). A directory inside the quill is refused: the quill would load it as its own files
+- `-o <DIR>` / `--output <DIR>`: Workspace directory (default: `quillmark-workspace`). A directory inside the quill is refused: the quill would load it as its own files. So is one holding files no earlier export wrote; an earlier export's `packages/` and `fonts/` are replaced
 - `--today <YYYY-MM-DD>`: The render date (default: the local date). A `today` date field renders as it, and the printed command passes it as `--creation-timestamp`, noon UTC of that date, so the plate's `datetime.today()` returns it too.
 - `--font <FONT_FILE>`: A font file for the engine's font library, repeatable, as on `render`. Each is written to `fonts/host-<n>.<ext>`, so the printed command sets type in it too
+- `--standalone`: Also write the quill's own files into the directory, and print a `typst compile` command that names only paths inside it. The directory then compiles the document with Typst alone, without the quill or Quillmark, so it can be zipped and handed on. The quill may be a `.quill` bundle. The quill's `packages/` is left out, its packages being under `packages/` at the paths Typst resolves.
 - `--quiet`: Suppress warnings and the command line; errors still print
 
 **Failures:** besides `typst::wrong_backend`, the command refuses each plate a render refuses, before writing anything: `typst::plate_missing` when the quill holds no `plate.typ` and declares no `typst.plate_file`, or `typst.plate_file` names no file in the quill, `typst::plate_path_invalid` when `typst.plate_file` is not a string, names no path, or names a file at a path Typst cannot load, `typst::invalid_utf8` when the plate is not UTF-8, and `typst::helper_import` when a plate source imports the helper any way but `as qm`.
@@ -251,6 +252,10 @@ quillmark workspace [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 quillmark workspace ./my-quill input.md -o ws --today 2026-03-14
 # Workspace written to: ws
 # typst watch --root ./my-quill --package-path ws/packages --font-path ws/fonts --ignore-system-fonts --ignore-embedded-fonts --creation-timestamp=1773489600 ./my-quill/plate.typ ws/plate.pdf
+
+quillmark workspace ./my-quill input.md --standalone -o project --today 2026-03-14
+# Workspace written to: project
+# cd project && typst compile --package-path packages --font-path fonts --ignore-system-fonts --ignore-embedded-fonts --creation-timestamp=1773489600 plate.typ
 ```
 
 Tinymist takes the same flags through its `tinymist.typstExtraArgs` setting,

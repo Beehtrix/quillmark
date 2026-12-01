@@ -152,6 +152,31 @@ pub fn workspace(
     })
 }
 
+/// The [`workspace`] with the quill's own files beside it, so the directory
+/// compiles alone: `typst compile`, run inside it with `--package-path packages`,
+/// `--font-path fonts` and the flags [`Workspace`] names, needs neither the
+/// quill nor Quillmark.
+///
+/// The quill's `packages/` stays out, since `packages/` holds the same
+/// packages at the paths Typst resolves. A quill file at a path the workspace
+/// writes a font to stays out too: a render reads no file there.
+pub fn standalone(
+    source: &Quill,
+    json_data: &serde_json::Value,
+    library: &FontLibrary,
+) -> Result<Workspace, RenderError> {
+    let mut ws = workspace(source, json_data, library)?;
+    let generated = ws.files.len();
+    for (path, contents) in source.files().flatten() {
+        let path = PathBuf::from(path);
+        let taken = ws.files[..generated].iter().any(|(p, _)| *p == path);
+        if !path.starts_with(PACKAGES_DIR) && !taken {
+            ws.files.push((path, contents));
+        }
+    }
+    Ok(ws)
+}
+
 /// Each file of `library`, as `host-<n>`.
 fn host_fonts(library: &FontLibrary) -> Vec<(PathBuf, Vec<u8>)> {
     let mut held: Vec<&typst::foundations::Bytes> = Vec::new();
