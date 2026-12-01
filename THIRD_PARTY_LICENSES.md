@@ -2357,15 +2357,15 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.143.0
-- quillmark-content 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.143.0 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.144.0
+- quillmark-content 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.144.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -7015,8 +7015,8 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.143.0 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.143.0
+- quillmark-wasm 0.144.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.144.0
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codex 0.3.0 (https://github.com/typst/codex)
 - color 0.3.3 (https://github.com/linebender/color)
@@ -7093,7 +7093,6 @@ limitations under the License.
 - typst-assets 0.15.1 (https://github.com/typst/typst-assets)
 - typst-eval 0.15.1 (https://github.com/typst/typst)
 - typst-html 0.15.1 (https://github.com/typst/typst)
-- typst-kit 0.15.1 (https://github.com/typst/typst)
 - typst-layout 0.15.1 (https://github.com/typst/typst)
 - typst-library 0.15.1 (https://github.com/typst/typst)
 - typst-macros 0.15.1 (https://github.com/typst/typst)
