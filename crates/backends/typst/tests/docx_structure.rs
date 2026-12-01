@@ -2084,3 +2084,14 @@ fn right_to_left_text_is_stored_in_reading_order_and_marked_right_to_left() {
     let w = word::render_hosted(&format!("{PAGE}{fonts}#set text(lang: \"he\")\n- פריט\n"));
     assert!(w.has("docx::direction_dropped"), "{:?}", w.codes);
 }
+
+#[test]
+fn a_task_box_is_a_ballot_box_character_ahead_of_its_items_text() {
+    let w = render(&format!(
+        "{PAGE}- #qm._qm-task(false)[open]\n- #qm._qm-task(true)[done]\n- #qm._qm-task(true)[]\n"
+    ));
+    let body = w.body();
+    let texts: Vec<&str> = body.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["\u{2610} open", "\u{2612} done", "\u{2612}"]);
+    assert!(body.iter().all(|p| p.drawings.is_empty()), "{body:#?}");
+}

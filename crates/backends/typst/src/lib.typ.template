@@ -187,21 +187,24 @@
 /// Task item `body`, done or not, which Quillmark calls for each task list
 /// item in the content: the plate's renderer under `tasks`, else a box ahead
 /// of `body`, ticked where `done`. Drawn, so it needs no glyph from the font.
+/// The Word export writes that box as a ballot box character.
 #let _qm-task(done, body) = context {
   let render = tasks.final()
   if render != none {
     render(done, body)
   } else {
     let s = 0.7em
-    box(width: s, height: s, stroke: 0.06em, baseline: 0.05em, if done {
-      place(curve(
-        stroke: 0.1em,
-        curve.move((0.18 * s, 0.52 * s)),
-        curve.line((0.42 * s, 0.76 * s)),
-        curve.line((0.84 * s, 0.22 * s)),
-      ))
+    hints._bracket("task", done: done, {
+      box(width: s, height: s, stroke: 0.06em, baseline: 0.05em, if done {
+        place(curve(
+          stroke: 0.1em,
+          curve.move((0.18 * s, 0.52 * s)),
+          curve.line((0.42 * s, 0.76 * s)),
+          curve.line((0.84 * s, 0.22 * s)),
+        ))
+      })
+      h(0.4em)
     })
-    h(0.4em)
     body
   }
 }

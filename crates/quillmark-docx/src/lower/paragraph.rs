@@ -687,6 +687,11 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
+                    ItemKind::Mark(PointHint::Task { done, size, .. }) => {
+                        let mut run = task_box(*done, main.unwrap_or(*size));
+                        run.content.push(RunContent::Text(" ".into()));
+                        out.push((None, Inline::Run(run)));
+                    }
                     ItemKind::Mark(PointHint::FootnoteRef { note })
                         if !self.in_body() && !self.notes.contains_key(note) =>
                     {
@@ -838,5 +843,18 @@ impl<'a> Lower<'a> {
             pitch_fixed: monospace,
         });
         name
+    }
+}
+
+/// A task item's box as a character, in text of `size`.
+pub(super) fn task_box(done: bool, size: f64) -> Run {
+    Run {
+        props: RunProps {
+            size: Some((size * 2.0).round().max(2.0) as u32),
+            ..RunProps::default()
+        },
+        content: vec![RunContent::Text(
+            if done { '\u{2612}' } else { '\u{2610}' }.into(),
+        )],
     }
 }
