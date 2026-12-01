@@ -1331,6 +1331,15 @@ fn a_boxs_paragraphs_are_lines_of_the_paragraph_around_it() {
 }
 
 #[test]
+fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
+    let w = render(&format!("{PAGE}Top.\n#v(12pt)\nBottom.\n"));
+    assert!(!w.has("docx::spacing_frozen"), "{:?}", w.codes);
+    let w = render(&format!("{PAGE}Top.\n#v(1fr)\nBottom.\n"));
+    assert!(w.has("docx::spacing_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::probes_disabled"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
     let w = render(&format!(
         "{PAGE}= Scope <scope>\n\nAs #link(<scope>)[the scope] says, and #link(\"https://example.com\")[the site].\n"

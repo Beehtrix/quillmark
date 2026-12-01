@@ -13,7 +13,7 @@ use typst::foundations::{
 };
 use typst::introspection::EmptyIntrospector;
 use typst::layout::{
-    AlignElem, BlockElem, BoxElem, ColumnsElem, PageElem, PagebreakElem, RepeatElem,
+    AlignElem, BlockElem, BoxElem, ColumnsElem, PageElem, PagebreakElem, RepeatElem, VElem,
 };
 use typst::model::ParElem;
 use typst::routines::SpanMode;
@@ -56,6 +56,7 @@ const PRELUDE: &str = r#"{
       h(hint: "box", edge: "close")
     },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
+    v: it => { if type(it.amount) == fraction { h(hint: "fr") }; it },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
@@ -74,7 +75,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 8] {
+fn rules() -> [(&'static str, Element); 9] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -84,6 +85,7 @@ fn rules() -> [(&'static str, Element); 8] {
         ("box", BoxElem::ELEM),
         ("repeat", RepeatElem::ELEM),
         ("par", ParElem::ELEM),
+        ("v", VElem::ELEM),
     ]
 }
 
