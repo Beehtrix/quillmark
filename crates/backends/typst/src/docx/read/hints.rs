@@ -101,6 +101,7 @@ impl Reader<'_> {
                 }));
                 self.push(Key::Bracket(Bracket::Task), None, false);
             }
+            "unlinked" => self.tally.count(Code::LinkScript, "", 1),
             "break" => {
                 let to = match get("to") {
                     Value::Str(s) if s.as_str() == "odd" => Some(Parity::Odd),
