@@ -5,6 +5,10 @@ use super::xml::Xml;
 use crate::math::{ColumnAlign, FracKind, Math, Style, unstyle};
 use crate::model::{Align, HalfPoints, OfficeMath};
 
+/// The selectors a math engine follows a letter with to pick a script
+/// letter's chancery or roundhand form, which OMML has no style for.
+const VARIATION_SELECTORS: std::ops::RangeInclusive<char> = '\u{FE00}'..='\u{FE0F}';
+
 pub(super) fn write_office_math(x: &mut Xml, m: &OfficeMath) {
     let mut w = Writer { x, size: m.size };
     match m.display {
@@ -252,7 +256,7 @@ impl Writer<'_> {
     fn runs(&mut self, text: &str) {
         let mut run = String::new();
         let mut style = None;
-        for c in text.chars() {
+        for c in text.chars().filter(|c| !VARIATION_SELECTORS.contains(c)) {
             let (c, s) = unstyle(c);
             if style.is_some_and(|t| t != s) {
                 self.run(&run, style);

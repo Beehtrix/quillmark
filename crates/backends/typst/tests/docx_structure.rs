@@ -1647,6 +1647,19 @@ fn inline_math_is_office_math_on_its_line_and_the_next_paragraph_keeps_its_pitch
 }
 
 #[test]
+fn a_styled_letter_is_its_plain_letter_in_omml_style() {
+    let w = render(&format!("{PAGE}Inline $cal(L) + bb(R) + bold(v)$ here.\n"));
+    let [(text, _, _)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(text, "L+R+v");
+    let xml = w.xml("word/document.xml");
+    for scr in ["script", "double-struck"] {
+        assert!(xml.contains(&format!("<m:scr m:val=\"{scr}\"/>")), "{scr}");
+    }
+}
+
+#[test]
 fn display_math_is_one_centred_math_paragraph() {
     let w = render(&format!(
         "{PAGE}Before.\n\n$ x = (a + b) / 2 $\n\nAfter the display.\n"
