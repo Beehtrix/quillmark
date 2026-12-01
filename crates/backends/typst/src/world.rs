@@ -60,25 +60,26 @@ pub(crate) static MATH_FONT: (&str, &[u8]) = (
 /// equation out only in a face with a `MATH` table, which no text face has.
 const MATH_FAMILY: &str = "New Computer Modern Math";
 
-/// Every font file the quill ships, asset fonts first: `QuillWorld` gives them
-/// priority over package fonts of the same family, and `Vec` order is that
-/// priority.
+/// Every font file the quill ships, those outside `packages/` first:
+/// `QuillWorld` gives them priority over package fonts of the same family, and
+/// `Vec` order is that priority.
 pub(crate) fn quill_fonts(source: &Quill) -> Vec<(std::path::PathBuf, &[u8])> {
-    let mut fonts = Vec::new();
-    for glob in ["assets/fonts/*", "packages/**"] {
-        for font_path in source.files().find_files(glob) {
-            let Some(ext) = font_path.extension() else {
-                continue;
-            };
-            let ext = ext.to_string_lossy().to_lowercase();
-            if !matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc") {
-                continue;
-            }
-            if let Some(contents) = source.files().get_file(&font_path) {
-                fonts.push((font_path, contents));
-            }
-        }
-    }
+    let mut fonts: Vec<_> = source
+        .files()
+        .find_files("**/*")
+        .into_iter()
+        .filter(|path| {
+            path.extension().is_some_and(|ext| {
+                let ext = ext.to_string_lossy().to_lowercase();
+                matches!(ext.as_str(), "ttf" | "otf" | "ttc" | "otc")
+            })
+        })
+        .filter_map(|path| {
+            let contents = source.files().get_file(&path)?;
+            Some((path, contents))
+        })
+        .collect();
+    fonts.sort_by_key(|(path, _)| path.starts_with("packages"));
     fonts
 }
 
@@ -175,8 +176,8 @@ pub(crate) fn sets_text(info: &FontInfo, font: &Font) -> bool {
 }
 
 /// Typst `World` implementation for quill-based compilation, rooted at the
-/// quill: `.typ` sources load at their quill paths, packages from
-/// `{quill}/packages/` and assets from `{quill}/assets/`.
+/// quill: every file outside `packages/` loads at its quill path, and packages
+/// from `{quill}/packages/`.
 #[derive(Clone)]
 pub(crate) struct QuillWorld {
     library: LazyHash<Library>,
@@ -225,7 +226,7 @@ impl QuillWorld {
             }
         }
 
-        Self::load_assets_from_quill(source, &mut binaries, &mut load_warnings);
+        Self::load_project_files(source, &mut binaries, &mut load_warnings);
 
         // Quillmark never downloads packages: every package a quill imports is
         // vendored under `packages/` in the quill tree.
@@ -383,27 +384,29 @@ impl QuillWorld {
             .collect())
     }
 
-    /// Project root only: an asset is the plate's to reach, and nothing
-    /// generated names one.
-    fn load_assets_from_quill(
+    /// Every file outside `packages/` but the `.typ` sources, at its path from
+    /// the quill root, for `image`, `read`, `bibliography` and the like: a plate
+    /// reaches any file of its quill, as Typst reaches any file under `--root`.
+    fn load_project_files(
         source: &Quill,
         binaries: &mut HashMap<FileId, Bytes>,
         warnings: &mut Vec<Diagnostic>,
     ) {
-        let asset_paths = source.files().find_files("assets/*");
-
-        for asset_path in asset_paths {
-            if let Some(contents) = source.files().get_file(&asset_path) {
-                let virtual_path = match VirtualPath::new(asset_path.to_string_lossy().as_ref()) {
-                    Ok(vpath) => vpath,
-                    Err(e) => {
-                        warnings.push(skipped_path(&asset_path, e));
-                        continue;
-                    }
-                };
-                let id = file_id(None, virtual_path);
-                binaries.insert(id, Bytes::new(contents.to_vec()));
+        for path in source.files().find_files("**/*") {
+            if path.starts_with("packages") || path.extension().is_some_and(|ext| ext == "typ") {
+                continue;
             }
+            let Some(contents) = source.files().get_file(&path) else {
+                continue;
+            };
+            let virtual_path = match VirtualPath::new(path.to_string_lossy().as_ref()) {
+                Ok(vpath) => vpath,
+                Err(e) => {
+                    warnings.push(skipped_path(&path, e));
+                    continue;
+                }
+            };
+            binaries.insert(file_id(None, virtual_path), Bytes::new(contents.to_vec()));
         }
     }
 
@@ -746,6 +749,45 @@ mod tests {
         };
         let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
         crate::compile::compile_document(&world).expect("the vendored chain resolves");
+    }
+
+    #[test]
+    fn a_plate_reads_any_quill_file_but_a_package_file_by_path() {
+        let quill = quill_with(&[
+            ("refs.bib", "root"),
+            ("data/rows.csv", "nested"),
+            (
+                "packages/p/typst.toml",
+                "[package]\nname = \"p\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
+            ),
+            ("packages/p/lib.typ", "#let x = 1\n"),
+        ]);
+        let plate_reading = |text: &str| crate::Plate {
+            text: text.to_string(),
+            ..crate::read_plate(&quill).expect("plate")
+        };
+        let plate = plate_reading("#read(\"refs.bib\") #read(\"/data/rows.csv\")\n");
+        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        crate::compile::compile_document(&world).expect("quill files resolve");
+
+        let plate = plate_reading("#read(\"/packages/p/lib.typ\")\n");
+        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        assert!(crate::compile::compile_document(&world).is_err());
+    }
+
+    #[test]
+    fn fonts_load_from_anywhere_in_the_quill_with_package_fonts_last() {
+        let quill = quill_with(&[
+            ("packages/p/A.ttf", ""),
+            ("fonts/B.otf", ""),
+            ("assets/fonts/C.ttf", ""),
+            ("notes.txt", ""),
+        ]);
+        let order: Vec<_> = quill_fonts(&quill).into_iter().map(|(p, _)| p).collect();
+        assert_eq!(
+            order,
+            ["assets/fonts/C.ttf", "fonts/B.otf", "packages/p/A.ttf"].map(std::path::PathBuf::from)
+        );
     }
 
     /// `extra` files are inserted under their `/`-joined tree paths.

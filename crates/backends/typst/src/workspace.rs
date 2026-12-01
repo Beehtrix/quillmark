@@ -159,7 +159,7 @@ pub fn workspace(
 ///
 /// The quill's `packages/` stays out, since `packages/` holds the same
 /// packages at the paths Typst resolves. A quill file at a path the workspace
-/// writes a font to stays out too: a render reads no file there.
+/// writes stays out too, so the generated file is the one Typst reads.
 pub fn standalone(
     source: &Quill,
     json_data: &serde_json::Value,
