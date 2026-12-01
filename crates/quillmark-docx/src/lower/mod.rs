@@ -29,9 +29,9 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Block, Blocks, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info, Inline,
-    Line, Media, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run, RunContent,
-    RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, Toc, Twips, VertAlign,
-    Wrap,
+    Line, Media, NumFormat, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run,
+    RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, Toc,
+    Twips, VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -123,6 +123,7 @@ impl<'a> Lower<'a> {
             footer_floats: Vec::new(),
             skip: HashSet::new(),
             schemes: Vec::new(),
+            nested_levels: HashMap::new(),
             counters: HashMap::new(),
             extra_styles: Vec::new(),
             roles: BTreeMap::new(),
@@ -202,6 +203,10 @@ struct Lower<'a> {
     /// Ink a paragraph leaves out: the label a live number replaces.
     skip: HashSet<ItemRef>,
     schemes: Vec<Scheme>,
+    /// The levels of each abstract numbering a nested list has defined. Word
+    /// restarts a level from its one definition after each parent item, so a
+    /// later sibling list that counts otherwise takes a numbering of its own.
+    nested_levels: HashMap<(usize, u8), (NumFormat, String, u32)>,
     /// Per `w:num`, the count Word reaches at each level.
     counters: HashMap<u32, [u64; 9]>,
     /// The level styles of each scheme.

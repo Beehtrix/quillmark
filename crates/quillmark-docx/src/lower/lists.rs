@@ -155,29 +155,52 @@ impl<'a> Lower<'a> {
         (self.schemes.len() - 1, num, true)
     }
 
+    /// A `w:num` over a new, empty abstract numbering.
+    fn fresh_num(&mut self) -> u32 {
+        let id = self.numbering.abstracts.len() as u32;
+        self.numbering.abstracts.push(AbstractNum {
+            id,
+            nsid: format!("{:08X}", 0x5153_0000 + id),
+            levels: Vec::new(),
+        });
+        let num = self.numbering.nums.len() as u32 + 1;
+        self.numbering.nums.push(Num {
+            id: num,
+            abstract_id: id,
+            starts: Vec::new(),
+        });
+        num
+    }
+
     pub(super) fn list(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
-        let (num, level) = match ctx.list {
-            Some((num, level)) => (num, (level + 1).min(8)),
-            None => {
-                let id = self.numbering.abstracts.len() as u32;
-                self.numbering.abstracts.push(AbstractNum {
-                    id,
-                    nsid: format!("{:08X}", 0x5153_0000 + id),
-                    levels: Vec::new(),
-                });
-                let num = self.numbering.nums.len() as u32 + 1;
-                self.numbering.nums.push(Num {
-                    id: num,
-                    abstract_id: id,
-                    starts: Vec::new(),
-                });
-                (num, 0)
-            }
-        };
         let (marker, label_end) = match self.kind(n) {
             NodeKind::List { marker, label_end } => (marker.clone(), *label_end),
             _ => (Marker::Printed, false),
         };
+        let (mut num, level) = match ctx.list {
+            Some((num, level)) => (num, (level + 1).min(8)),
+            None => (self.fresh_num(), 0),
+        };
+        let (format, text, start) = level_of(&marker, level);
+        let mut abs = self
+            .numbering
+            .nums
+            .iter()
+            .find(|m| m.id == num)
+            .map(|m| m.abstract_id)
+            .unwrap_or(0) as usize;
+        if ctx.list.is_some() && marker != Marker::Printed {
+            let counting = (format, text.clone(), start);
+            if self
+                .nested_levels
+                .get(&(abs, level))
+                .is_some_and(|defined| *defined != counting)
+            {
+                num = self.fresh_num();
+                abs = self.numbering.abstracts.len() - 1;
+            }
+            self.nested_levels.entry((abs, level)).or_insert(counting);
+        }
         let (labels, bodies) = self.list_parts(n);
         let label_frame = labels
             .first()
@@ -199,17 +222,9 @@ impl<'a> Lower<'a> {
             }
             return out;
         }
-        let (format, text, start) = level_of(&marker, level);
         let left = body_x.map_or(18.0 * (level as f64 + 1.0), |x| x - ctx.left);
         let label_at = label_frame.map(|f| if label_end { f.x1 } else { f.x0 } - ctx.left);
         let hanging = label_at.map_or(18.0, |l| left - l);
-        let abs = self
-            .numbering
-            .nums
-            .iter()
-            .find(|m| m.id == num)
-            .map(|m| m.abstract_id)
-            .unwrap_or(0) as usize;
         let levels = &mut self.numbering.abstracts[abs].levels;
         while levels.len() <= level as usize {
             let i = levels.len() as u8;
