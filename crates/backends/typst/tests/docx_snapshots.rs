@@ -1,9 +1,10 @@
 //! What lowering decides from each case's neighbours, against a snapshot in
 //! `tests/snapshots/docx/`: each section's blocks in order, with every
 //! paragraph's space above and below, line height, keeps, page break and
-//! the drawings it holds, the same inside cells, text boxes, contents and
-//! footnotes, then the notices' codes. `QUILLMARK_UPDATE_SNAPSHOTS=1` writes
-//! the snapshots afresh.
+//! the drawings it holds, the same inside cells, with each cell's column
+//! span and row merge, text boxes, contents and footnotes, then the notices'
+//! codes. `QUILLMARK_UPDATE_SNAPSHOTS=1` writes the snapshots afresh, outside
+//! CI.
 
 mod common;
 mod word;
@@ -13,7 +14,8 @@ use std::path::PathBuf;
 
 use quillmark_core::quill::Quill;
 use quillmark_docx::model::{
-    Block, Blocks, Document, DrawingContent, Inline, Line, Paragraph, Run, RunContent, SectionStart,
+    Block, Blocks, Document, DrawingContent, Inline, Line, Paragraph, Run, RunContent,
+    SectionStart, VMerge,
 };
 
 const PAGE: &str = "#set page(width: 300pt, height: 300pt, margin: 30pt)\n";
@@ -114,7 +116,16 @@ fn blocks<'a>(
                 let _ = writeln!(out, "{pad}T");
                 for (r, row) in t.rows.iter().enumerate() {
                     for (c, cell) in row.cells.iter().enumerate() {
-                        let _ = writeln!(out, "{pad}  cell {r},{c}");
+                        let _ = write!(out, "{pad}  cell {r},{c}");
+                        if cell.props.span > 1 {
+                            let _ = write!(out, " span={}", cell.props.span);
+                        }
+                        match cell.props.merge {
+                            Some(VMerge::Restart) => out.push_str(" vmerge=restart"),
+                            Some(VMerge::Continue) => out.push_str(" vmerge=cont"),
+                            None => {}
+                        }
+                        out.push('\n');
                         let list = cell.body.blocks.iter().map(Some).chain([None]);
                         blocks(list, &cell.body, depth + 2, out);
                     }
@@ -164,6 +175,10 @@ fn check(name: &str, actual: &str) {
         .join("tests/snapshots/docx")
         .join(format!("{name}.txt"));
     if std::env::var_os("QUILLMARK_UPDATE_SNAPSHOTS").is_some() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "QUILLMARK_UPDATE_SNAPSHOTS under CI would pass every case unchecked"
+        );
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("create");
         std::fs::write(&path, actual).expect("write");
         return;
@@ -227,21 +242,22 @@ fn fixture(name: &str) {
     }
 }
 
+const FIXTURES: [&str; 6] = [
+    "numbered_letter",
+    "roster_form",
+    "status_report",
+    "table_demo",
+    "taro",
+    "usaf_memo",
+];
+
 #[test]
 fn every_typst_fixture_has_a_case() {
-    let covered = [
-        "numbered_letter",
-        "roster_form",
-        "status_report",
-        "table_demo",
-        "taro",
-        "usaf_memo",
-    ];
     for name in quillmark_fixtures::quill_names() {
         let quill =
             quillmark::quill_from_path(quillmark_fixtures::quills_path(&name)).expect("loads");
         assert!(
-            quill.backend_id() != "typst" || covered.contains(&name.as_str()),
+            quill.backend_id() != "typst" || FIXTURES.contains(&name.as_str()),
             "{name} has no snapshot case"
         );
     }
@@ -278,12 +294,36 @@ fn fixture_usaf_memo() {
 }
 
 macro_rules! plates {
-    ($($kind:ident $name:ident: $plate:expr;)*) => {$(
-        #[test]
-        fn $name() {
-            $kind(stringify!($name), &$plate);
-        }
-    )*};
+    ($($kind:ident $name:ident: $plate:expr;)*) => {
+        const PLATES: &[&str] = &[$(stringify!($name)),*];
+        $(
+            #[test]
+            fn $name() {
+                $kind(stringify!($name), &$plate);
+            }
+        )*
+    };
+}
+
+#[test]
+fn every_snapshot_has_a_case() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/docx");
+    for entry in std::fs::read_dir(&dir).expect("snapshots") {
+        let path = entry.expect("entry").path();
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let fixture = FIXTURES.iter().any(|f| {
+            [format!("fixture_{f}_seed"), format!("fixture_{f}_example")]
+                .contains(&stem.to_string())
+        });
+        assert!(
+            PLATES.contains(&stem) || fixture,
+            "{} has no case",
+            path.display()
+        );
+    }
 }
 
 plates! {

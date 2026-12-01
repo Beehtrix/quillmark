@@ -43,6 +43,7 @@ The changelog is seeded from commit subjects, so `!` is where a break is first r
 
 - `!` marks an observable-contract shift, not only a type change. A region address, a wire token, a diagnostic code, a rendered value — anything a working consumer reads that stops meaning what it meant. A break a type checker cannot report is the one that most needs the marker.
 - A release carrying a `!` ships `docs/migrations/<prev>-to-<next>.md` and a row in `docs/migrations/index.md`. The guides are read on GitHub and the site carries none of them. Lead the guide with the breaks no type checker reports; the changelog is organized by feature, which is the wrong index for an upgrade.
+- `quillmark-docx`'s Rust API is Quillmark's internal interface, so a change to its types is no `!` by itself; a diagnostic code or rendered output it changes still is.
 - A Typst minor bump is a `!`, since a plate is Typst source and a Typst minor release can change what a plate compiles to. The release's guide names the new Typst version, and so does `docs/quills/typst-backend.md` § "Typst Version". A Typst patch bump is not a `!`.
 
 ## License
