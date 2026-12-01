@@ -312,6 +312,38 @@ fn a_table_keeps_with_what_its_block_or_figure_keeps_it_with() {
 }
 
 #[test]
+fn a_one_line_text_box_is_as_tall_as_its_line() {
+    let w = render(&format!(
+        "{PAGE}#place(top + center, dy: 20pt, text(size: 48pt)[CUI])\nText.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let anchor = doc
+        .descendants()
+        .find(|n| {
+            n.tag_name().name() == "anchor" && n.descendants().any(|t| t.text() == Some("CUI"))
+        })
+        .expect("the text box");
+    let emu = |n: roxmltree::Node, a: &str| -> f64 { n.attribute(a).unwrap().parse().unwrap() };
+    let extent = anchor
+        .children()
+        .find(|c| c.tag_name().name() == "extent")
+        .expect("an extent");
+    let line = anchor
+        .descendants()
+        .find(|n| n.tag_name().name() == "spacing" && n.attributes().any(|a| a.name() == "line"))
+        .and_then(|n| n.attributes().find(|a| a.name() == "line"))
+        .map(|a| a.value().parse::<f64>().unwrap())
+        .expect("an exact line");
+    assert!(
+        emu(extent, "cy") / 12700.0 >= line / 20.0,
+        "a box {} pt tall clips a {} pt line",
+        emu(extent, "cy") / 12700.0,
+        line / 20.0
+    );
+}
+
+#[test]
 fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
     let fg = "foreground: place(top + right, dx: -5pt, dy: 5pt)[DRAFT]";
     let bg = "background: rect(width: 100%, height: 100%, fill: luma(240))";

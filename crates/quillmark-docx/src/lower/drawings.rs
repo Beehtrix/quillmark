@@ -2,8 +2,8 @@ use crate::layout::{
     ArtifactKind, Child, Geometry, HAlign, ImageFormat, ItemKind, NodeId, NodeKind, Rect,
 };
 use crate::model::{
-    Anchor, Block, Blocks, Drawing, DrawingContent, Media, MediaKind, Placement, ShapeGeometry,
-    Stroke, TextBox, Wrap,
+    Anchor, Block, Blocks, Drawing, DrawingContent, Line, Media, MediaKind, Placement,
+    ShapeGeometry, Stroke, TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -15,6 +15,17 @@ pub(super) const EMU_PER_PT: f64 = 12700.0;
 
 pub(super) fn emu(pt: f64) -> i64 {
     (pt * EMU_PER_PT).round() as i64
+}
+
+/// The exact line height of the first paragraph in `blocks`.
+fn first_pitch(blocks: &[Block]) -> Option<f64> {
+    blocks.iter().find_map(|b| match b {
+        Block::Paragraph(p) => match p.props.spacing.as_ref()?.line? {
+            Line::Exact(v) => Some(v as f64 / 20.0),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 impl<'a> Lower<'a> {
@@ -210,11 +221,10 @@ impl<'a> Lower<'a> {
             .collect();
         let (top, height) = match (lines.first(), lines.last()) {
             (Some(a), Some(b)) => {
-                let size = rect.height().min(14.0).max(6.0);
                 let pitch = if lines.len() >= 2 {
                     (b.baseline - a.baseline) / (lines.len() - 1) as f64
                 } else {
-                    size * 1.2
+                    first_pitch(&blocks).unwrap_or(1.2 * rect.height().min(14.0).max(6.0))
                 };
                 let top = a.baseline - 0.8 * pitch;
                 (top, (b.baseline - top + 0.4 * pitch).max(rect.y1 - top))
