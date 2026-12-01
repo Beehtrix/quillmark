@@ -133,9 +133,13 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
     if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
         return match m.kind {
             PdfMarkerTagKind::ListItemLabel => Some(NodeKind::ListLabel),
-            PdfMarkerTagKind::ListItemBody | PdfMarkerTagKind::TermsItemBody => {
-                Some(NodeKind::ListBody)
-            }
+            PdfMarkerTagKind::ListItemBody
+            | PdfMarkerTagKind::TermsItemBody
+            | PdfMarkerTagKind::BibEntry => Some(NodeKind::ListBody),
+            PdfMarkerTagKind::Bibliography(true) => Some(NodeKind::List {
+                marker: Marker::Printed,
+                label_end: false,
+            }),
             _ => None,
         };
     }

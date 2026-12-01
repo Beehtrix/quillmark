@@ -21,7 +21,7 @@ use typst::layout::{
 };
 use typst::math::EquationElem;
 use typst::model::{
-    Destination, FootnoteBody, FootnoteElem, LinkElem, LinkTarget, TableCell, TableElem,
+    Destination, FootnoteBody, FootnoteElem, FootnoteEntry, LinkMarker, TableCell, TableElem,
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
 use typst::text::{RawLine, StandardAxes};
@@ -248,6 +248,9 @@ impl Reader<'_> {
                     if let Some(eq) = elem.to_packed::<EquationElem>() {
                         self.equation(eq, *pos, &items[i + 1..], ts);
                     }
+                    if elem.is::<LinkMarker>() {
+                        self.internal_link(elem, &items[i + 1..]);
+                    }
                     let open = self.stack.len();
                     self.start(elem, pos.transform(ts));
                     if self.held.is_some() && self.stack.len() > open {
@@ -456,6 +459,28 @@ impl Reader<'_> {
         }
     }
 
+    /// `docx::link_internal` for a link whose start tag is `elem`, which the
+    /// first link item before its end tag in `rest` says leads to a place in
+    /// the document other than a footnote, which Word links itself.
+    fn internal_link(&mut self, elem: &Content, rest: &[(Point, FrameItem)]) {
+        if self.top().is_none() || self.in_raster > 0 || self.hidden() || self.toc_entry().is_some()
+        {
+            return;
+        }
+        let internal = match elem.location().and_then(|loc| first_link(rest, loc)) {
+            Some(Destination::Location(target)) => !self
+                .flow
+                .elements()
+                .get_by_loc(&target)
+                .is_some_and(|e| e.is::<FootnoteElem>() || e.is::<FootnoteEntry>()),
+            Some(Destination::Position(_)) => true,
+            Some(Destination::Url(_)) | None => false,
+        };
+        if internal {
+            self.tally.count(Code::LinkInternal, "", 1);
+        }
+    }
+
     /// The footnote a `footnote(<label>)` repeats, through any chain of
     /// repeats.
     pub(super) fn declaration(&self, f: &Packed<FootnoteElem>) -> Option<Location> {
@@ -545,6 +570,9 @@ impl Reader<'_> {
             return;
         }
         if let Some(cell) = elem.to_packed::<GridCell>() {
+            if self.in_list() {
+                return;
+            }
             let kind = cell_kind!(cell, false, self.text_size());
             self.add_cell(kind, loc, at);
             return;
@@ -560,16 +588,6 @@ impl Reader<'_> {
                 return;
             }
         }
-        if elem
-            .to_packed::<LinkElem>()
-            .is_some_and(|link| !matches!(link.dest, LinkTarget::Dest(Destination::Url(_))))
-            && self.top().is_some()
-            && self.in_raster == 0
-            && !self.hidden()
-            && self.toc_entry().is_none()
-        {
-            self.tally.count(Code::LinkInternal, "", 1);
-        }
         if elem.is::<RawLine>() {
             let in_raw = self
                 .stack
@@ -580,6 +598,15 @@ impl Reader<'_> {
                 let node = self.add_node(NodeKind::RawLine);
                 self.push(Key::Elem(loc), Some(node), false);
             }
+            return;
+        }
+        if elem.to_packed::<PdfMarkerTag>().is_some_and(|m| {
+            matches!(
+                m.kind,
+                PdfMarkerTagKind::ListItemLabel | PdfMarkerTagKind::BibEntry
+            )
+        }) && !self.in_list()
+        {
             return;
         }
         let list = self.list_kind(elem);
@@ -604,6 +631,18 @@ impl Reader<'_> {
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);
+    }
+
+    /// Whether the walk is directly in a list, through any blocks, as a
+    /// numbered bibliography's untagged grid leaves its cells.
+    fn in_list(&self) -> bool {
+        self.stack
+            .iter()
+            .rev()
+            .filter_map(|o| o.node)
+            .map(|n| &self.out.nodes[n].kind)
+            .find(|k| !matches!(k, NodeKind::Block { .. } | NodeKind::Align { .. }))
+            .is_some_and(|k| matches!(k, NodeKind::List { .. }))
     }
 
     /// The text size the innermost block or paragraph probe recorded, else
@@ -661,5 +700,29 @@ impl Reader<'_> {
                 _ => {}
             }
         }
+    }
+}
+
+/// The destination of the first link item in `items`, groups included,
+/// before the end tag of `loc`.
+fn first_link(items: &[(Point, FrameItem)], loc: Location) -> Option<Destination> {
+    fn scan(
+        items: &[(Point, FrameItem)],
+        loc: Location,
+    ) -> std::ops::ControlFlow<Option<Destination>> {
+        use std::ops::ControlFlow::{Break, Continue};
+        for (_, item) in items {
+            match item {
+                FrameItem::Link(dest, _) => return Break(Some(dest.clone())),
+                FrameItem::Tag(Tag::End(l, ..)) if *l == loc => return Break(None),
+                FrameItem::Group(g) => scan(g.frame.items().as_slice(), loc)?,
+                _ => {}
+            }
+        }
+        Continue(())
+    }
+    match scan(items, loc) {
+        std::ops::ControlFlow::Break(d) => d,
+        std::ops::ControlFlow::Continue(()) => None,
     }
 }

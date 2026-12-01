@@ -1256,6 +1256,40 @@ fn a_notice_raised_twice_alike_is_reported_once() {
     assert_eq!(replaced, 1, "{:?}", w.codes);
 }
 
+const BIB: &str = "@book{knuth, author={Donald Knuth}, title={Literate Programming}, publisher={CSLI}, year={1992}}\n@book{lamport, author={Leslie Lamport}, title={LaTeX}, publisher={Addison-Wesley}, year={1986}}\n";
+
+fn bibliography(style: &str) -> String {
+    format!("#bibliography(bytes({:?}), style: {style:?})\n", BIB)
+}
+
+#[test]
+fn a_numbered_bibliography_entry_opens_with_its_label() {
+    let w = render(&format!(
+        "{PAGE}See @knuth and @lamport.\n{}",
+        bibliography("ieee")
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.starts_with("[1]\tD. Knuth")),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("[2]\tL. Lamport")),
+        "{texts:?}"
+    );
+}
+
+#[test]
+fn a_citation_or_reference_is_reported_and_a_footnote_is_not() {
+    let w = render(&format!("{PAGE}Text.#footnote[A note.]\n"));
+    assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.\")\n= Scope <scope>\n\nSee @scope and @knuth.\n{}",
+        bibliography("apa")
+    ));
+    assert!(w.has("docx::link_internal"), "{:?}", w.codes);
+}
+
 #[test]
 fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
     let w = render(&format!(
