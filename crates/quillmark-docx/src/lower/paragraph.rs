@@ -681,11 +681,14 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Mark(PointHint::FootnoteRef { note }) if !self.in_body() => {
+                    ItemKind::Mark(PointHint::FootnoteRef { note })
+                        if !self.in_body() && !self.notes.contains_key(note) =>
+                    {
                         out.push((None, Inline::Run(self.stranded_mark(*note))));
                     }
-                    ItemKind::Mark(PointHint::FootnoteRef { note }) => {
-                        let index = self.footnote(*note);
+                    ItemKind::Mark(PointHint::FootnoteRef { note })
+                        if self.stranded.contains(note) =>
+                    {
                         out.push((
                             None,
                             Inline::Run(Run {
@@ -693,9 +696,55 @@ impl<'a> Lower<'a> {
                                     vert: Some(VertAlign::Superscript),
                                     ..RunProps::default()
                                 },
+                                content: vec![RunContent::Text(self.note_number(*note))],
+                            }),
+                        ));
+                    }
+                    ItemKind::Mark(PointHint::FootnoteRef { note }) => {
+                        let props = RunProps {
+                            vert: Some(VertAlign::Superscript),
+                            ..RunProps::default()
+                        };
+                        if let Some(name) = self.note_marks.get(note) {
+                            out.push((
+                                None,
+                                Inline::Field(Field {
+                                    instruction: format!("NOTEREF {name} \\f \\h"),
+                                    props: props.clone(),
+                                    result: vec![Run {
+                                        props,
+                                        content: vec![RunContent::Text(self.note_number(*note))],
+                                    }],
+                                    locked: false,
+                                }),
+                            ));
+                            continue;
+                        }
+                        let index = self.footnote(*note);
+                        let mark = self.repeated.contains(note).then(|| {
+                            let name = format!("_RefNote{}", index + 1);
+                            self.note_marks.insert(*note, name.clone());
+                            (name, index as u32)
+                        });
+                        if let Some((name, id)) = &mark {
+                            out.push((
+                                None,
+                                Inline::BookmarkStart {
+                                    name: name.clone(),
+                                    id: *id,
+                                },
+                            ));
+                        }
+                        out.push((
+                            None,
+                            Inline::Run(Run {
+                                props,
                                 content: vec![RunContent::FootnoteRef(index)],
                             }),
                         ));
+                        if let Some((_, id)) = mark {
+                            out.push((None, Inline::BookmarkEnd { id }));
+                        }
                     }
                     _ => {}
                 }

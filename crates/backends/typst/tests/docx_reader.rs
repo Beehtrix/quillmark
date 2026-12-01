@@ -2,8 +2,8 @@
 //! documents, each read through the probed compile.
 
 use quillmark_docx::layout::{
-    ArtifactKind, Child, HAlign, ItemKind, LayoutDoc, LineEnd, Marker, NodeId, NodeKind,
-    NumberFormat, PointHint,
+    ArtifactKind, BracketHint, Child, HAlign, ItemKind, LayoutDoc, LineEnd, Marker, NodeId,
+    NodeKind, NumberFormat, PointHint,
 };
 use quillmark_typst::testing::layout;
 
@@ -266,20 +266,66 @@ fn the_inline_run_of_a_block_without_a_paragraph_becomes_one() {
     assert_eq!(text(&doc, nobreak[0]), "no wrap here");
 }
 
+/// How many line items across the document mark `note`.
+fn marks_in_lines(doc: &LayoutDoc, note: NodeId) -> usize {
+    doc.nodes
+        .iter()
+        .flat_map(|n| &n.lines)
+        .flat_map(|l| &l.items)
+        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note: n }) if n == note))
+        .count()
+}
+
 #[test]
-fn a_footnote_is_its_own_node_and_its_reference_a_mark() {
-    let doc = read(&format!("{PAGE}Text#footnote[The note.] after.\n"));
+fn a_footnote_is_its_own_node_and_its_reference_a_mark_in_a_line() {
+    let doc = read(&format!(
+        "{PAGE}Text#footnote[The note.] after.\n\n#footnote[Leading.] starts this one.\n"
+    ));
     let notes = find(&doc, |k| matches!(k, NodeKind::Footnote));
-    assert_eq!(notes.len(), 1);
+    assert_eq!(notes.len(), 2);
     assert!(text(&doc, notes[0]).contains("The note."));
     let par = find(&doc, |k| matches!(k, NodeKind::Par { .. }))[0];
     assert_eq!(text(&doc, par), "Text after.");
-    let marks = doc.nodes[par].lines[0]
-        .items
-        .iter()
-        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note }) if note == notes[0]))
-        .count();
-    assert_eq!(marks, 1);
+    for note in notes {
+        assert_eq!(marks_in_lines(&doc, note), 1);
+    }
+}
+
+#[test]
+fn a_bracket_at_a_paragraphs_edge_belongs_to_the_paragraph() {
+    let doc = read(&format!(
+        "{PAGE}#box(width: 60pt)[SUBJECT:] A paragraph that starts with a box and wraps onto \
+         a second line.\n\n\
+         #qm.hints.role(\"Lead\")[Lead words] then the rest.\n\n\
+         #qm.hints.role(\"Wrap\")[Ends with #qm.hints.role(\"Wrap\")[inline words]\n\nStill wrapped.]\n\n\
+         Plain.\n"
+    ));
+    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
+    let pars = find(&doc, |k| matches!(k, NodeKind::Par { .. }));
+    let texts: Vec<String> = pars.iter().map(|&p| lines(&doc, p).concat()).collect();
+    assert_eq!(texts.len(), 5, "{texts:?}");
+    assert!(texts[0].starts_with("SUBJECT: A paragraph"), "{texts:?}");
+    assert!(doc.nodes[pars[0]].lines.len() >= 2);
+    let role = |p: NodeId| {
+        let is_role = |k: &NodeKind| matches!(k, NodeKind::Hint(BracketHint::Role { .. }));
+        let name = |n: NodeId| match &doc.nodes[n].kind {
+            NodeKind::Hint(BracketHint::Role { name, .. }) => name.clone(),
+            _ => unreachable!(),
+        };
+        doc.ancestor(p, is_role)
+            .or_else(|| {
+                doc.subtree(p)
+                    .into_iter()
+                    .find(|&n| is_role(&doc.nodes[n].kind))
+            })
+            .map(name)
+    };
+    let roles: Vec<Option<String>> = pars.iter().map(|&p| role(p)).collect();
+    let named = |s: &str| Some(s.to_string());
+    assert_eq!(
+        roles,
+        [None, named("Lead"), named("Wrap"), named("Wrap"), None]
+    );
 }
 
 #[test]
