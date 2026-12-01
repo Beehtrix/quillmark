@@ -16,6 +16,15 @@ pub(super) struct Scheme {
     pub(super) levels: Vec<HintLevel>,
 }
 
+/// The first paragraph of a nested list that opens its parent item: it
+/// carries the parent item's number and prints its own label as text.
+pub(super) struct Opening {
+    pub(super) numbering: NumRef,
+    pub(super) label: String,
+    pub(super) indent: Indent,
+    pub(super) tabs: Vec<TabStop>,
+}
+
 /// A paragraph indent whose first line starts `at` from the column's edge.
 pub(super) fn first_line(at: f64) -> Indent {
     Indent {
@@ -40,7 +49,7 @@ pub(super) fn num_format(f: NumberFormat) -> NumFormat {
 }
 
 /// A list level's format, `lvlText` and start from the list's marker.
-pub(super) fn level_of(marker: &Marker, level: u8) -> (NumFormat, String, u32) {
+pub(super) fn level_of(marker: &Marker, level: u8, path: &[u64]) -> (NumFormat, String, u32) {
     match marker {
         Marker::Bullet(glyph) => (NumFormat::Bullet, glyph.clone(), 1),
         Marker::Numbered {
@@ -48,11 +57,20 @@ pub(super) fn level_of(marker: &Marker, level: u8) -> (NumFormat, String, u32) {
             suffix,
             start,
         } => {
-            let first = (level as usize + 1).saturating_sub(counters.len());
+            let outer = counters.len() - 1;
+            let values = &path[path.len().saturating_sub(outer)..];
             let mut text = String::new();
-            for (i, (prefix, _)) in counters.iter().enumerate() {
+            for (i, (prefix, f)) in counters.iter().enumerate() {
                 text.push_str(prefix);
-                text.push_str(&format!("%{}", first + i + 1));
+                if i == outer {
+                    text.push_str(&format!("%{}", level + 1));
+                } else {
+                    let v = values.get(i).copied().unwrap_or(1);
+                    text.push_str(
+                        &super::sections::word_number(v, num_format(*f))
+                            .unwrap_or_else(|| v.to_string()),
+                    );
+                }
             }
             text.push_str(suffix);
             let format = counters
@@ -155,51 +173,28 @@ impl<'a> Lower<'a> {
         (self.schemes.len() - 1, num, true)
     }
 
-    /// A `w:num` over a new, empty abstract numbering.
-    fn fresh_num(&mut self) -> u32 {
-        let id = self.numbering.abstracts.len() as u32;
-        self.numbering.abstracts.push(AbstractNum {
-            id,
-            nsid: format!("{:08X}", 0x5153_0000 + id),
-            levels: Vec::new(),
-        });
-        let num = self.numbering.nums.len() as u32 + 1;
-        self.numbering.nums.push(Num {
-            id: num,
-            abstract_id: id,
-            starts: Vec::new(),
-        });
-        num
-    }
-
     pub(super) fn list(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
+        let level = ctx.list.map_or(0, |(_, l)| (l + 1).min(8));
         let (marker, label_end) = match self.kind(n) {
             NodeKind::List { marker, label_end } => (marker.clone(), *label_end),
             _ => (Marker::Printed, false),
         };
-        let (mut num, level) = match ctx.list {
-            Some((num, level)) => (num, (level + 1).min(8)),
-            None => (self.fresh_num(), 0),
-        };
-        let (format, text, start) = level_of(&marker, level);
-        let mut abs = self
-            .numbering
-            .nums
-            .iter()
-            .find(|m| m.id == num)
-            .map(|m| m.abstract_id)
-            .unwrap_or(0) as usize;
-        if ctx.list.is_some() && marker != Marker::Printed {
-            let counting = (format, text.clone(), start);
-            if self
-                .nested_levels
-                .get(&(abs, level))
-                .is_some_and(|defined| *defined != counting)
-            {
-                num = self.fresh_num();
-                abs = self.numbering.abstracts.len() - 1;
+        let counted = !matches!(marker, Marker::Bullet(_));
+        if marker == Marker::Printed {
+            self.carry = None;
+            let kids = self.doc.nodes[n].children.clone();
+            let inner = Ctx {
+                list: None,
+                ..ctx.clone()
+            };
+            let mut out = Vec::new();
+            self.enum_path.push(0);
+            for c in &kids {
+                out.extend(self.printed_child(c, &inner));
             }
-            self.nested_levels.entry((abs, level)).or_insert(counting);
+            self.enum_path.pop();
+            out.extend(self.flush_label(&inner));
+            return out;
         }
         let (labels, bodies) = self.list_parts(n);
         let label_frame = labels
@@ -210,23 +205,38 @@ impl<'a> Lower<'a> {
             .first()
             .and_then(|&b| self.doc.nodes[b].frames.first())
             .map(|f| f.1.x0);
-        if marker == Marker::Printed {
-            let kids = self.doc.nodes[n].children.clone();
-            let inner = Ctx {
-                list: None,
-                ..ctx.clone()
-            };
-            let mut out = Vec::new();
-            for c in &kids {
-                out.extend(self.printed_child(c, &inner));
-            }
-            return out;
-        }
+        let (format, text, start) = level_of(&marker, level, &self.enum_path);
         let left = body_x.map_or(18.0 * (level as f64 + 1.0), |x| x - ctx.left);
         let label_at = label_frame.map(|f| if label_end { f.x1 } else { f.x0 } - ctx.left);
         let hanging = label_at.map_or(18.0, |l| left - l);
-        let levels = &mut self.numbering.abstracts[abs].levels;
-        while levels.len() <= level as usize {
+        let def = Level {
+            start,
+            format,
+            style: None,
+            suffix: LevelSuffix::Tab,
+            text: text.clone(),
+            align: if label_end { Align::End } else { Align::Start },
+            indent: Indent {
+                left: Some(tw(left)),
+                right: None,
+                first: Some(FirstLine::Hanging(tw(hanging.max(0.0)))),
+            },
+            tabs: vec![TabStop {
+                kind: TabKind::Left,
+                pos: tw(left),
+                leader: TabLeader::None,
+            }],
+            run: RunProps::default(),
+        };
+        let mut levels: Vec<Level> = match ctx.list {
+            Some((outer, _)) => {
+                let abs = self.abstract_of(outer);
+                self.numbering.abstracts[abs].levels.clone()
+            }
+            None => Vec::new(),
+        };
+        levels.truncate(level as usize);
+        while levels.len() < level as usize {
             let i = levels.len() as u8;
             levels.push(Level {
                 start: 1,
@@ -244,38 +254,125 @@ impl<'a> Lower<'a> {
                 run: RunProps::default(),
             });
         }
-        levels[level as usize] = Level {
-            start,
-            format,
-            style: None,
-            suffix: LevelSuffix::Tab,
-            text,
-            align: if label_end { Align::End } else { Align::Start },
-            indent: Indent {
-                left: Some(tw(left)),
-                right: None,
-                first: Some(FirstLine::Hanging(tw(hanging.max(0.0)))),
-            },
-            tabs: vec![TabStop {
-                kind: TabKind::Left,
-                pos: tw(left),
-                leader: TabLeader::None,
-            }],
-            run: RunProps::default(),
+        levels.push(def);
+        let abstract_id = match self.numbering.abstracts.iter().find(|a| a.levels == levels) {
+            Some(a) => a.id,
+            None => {
+                let id = self.numbering.abstracts.len() as u32;
+                self.numbering.abstracts.push(AbstractNum {
+                    id,
+                    nsid: format!("{:08X}", 0x5153_0000 + id),
+                    levels,
+                });
+                id
+            }
         };
+        let carry = self.carry.take();
+        let num = self.numbering.nums.len() as u32 + 1;
+        self.numbering.nums.push(Num {
+            id: num,
+            abstract_id,
+            starts: vec![(level, start + u32::from(carry.is_some() && counted))],
+        });
+        if let Some(outer) = carry {
+            let outer_abs = self.abstract_of(outer.num);
+            let o = &self.numbering.abstracts[outer_abs].levels[outer.level as usize];
+            let o_left = o.indent.left.unwrap_or(0);
+            let o_hang = match o.indent.first {
+                Some(FirstLine::Hanging(h)) => h,
+                _ => 0,
+            };
+            let own = match &marker {
+                Marker::Bullet(g) => g.clone(),
+                _ => text.replace(
+                    &format!("%{}", level + 1),
+                    &super::sections::word_number(start as u64, format)
+                        .unwrap_or_else(|| start.to_string()),
+                ),
+            };
+            let stop = |pos| TabStop {
+                kind: TabKind::Left,
+                pos,
+                leader: TabLeader::None,
+            };
+            self.opening = Some(Opening {
+                numbering: outer,
+                label: own,
+                indent: Indent {
+                    left: Some(tw(left)),
+                    right: None,
+                    first: Some(FirstLine::Hanging(tw(left) - (o_left - o_hang))),
+                },
+                tabs: vec![stop(o_left), stop(tw(left))],
+            });
+        }
         let inner = Ctx {
             list: Some((num, level)),
             ..ctx.clone()
         };
+        if counted {
+            self.enum_path.push(start.saturating_sub(1) as u64);
+        }
         let kids = self.doc.nodes[n].children.clone();
         let mut out = Vec::new();
         for c in &kids {
-            out.extend(self.list_child(c, &inner, left));
+            out.extend(self.list_child(c, &inner, counted));
         }
+        if counted {
+            self.enum_path.pop();
+        }
+        self.opening = None;
         out
     }
 
-    pub(super) fn list_child(&mut self, c: &Child, ctx: &Ctx, left: f64) -> Vec<Entry> {
+    pub(super) fn abstract_of(&self, num: u32) -> usize {
+        self.numbering
+            .nums
+            .iter()
+            .find(|m| m.id == num)
+            .map_or(0, |m| m.abstract_id as usize)
+    }
+
+    /// A printed label whose item had no body, as its own paragraph.
+    fn flush_label(&mut self, ctx: &Ctx) -> Vec<Entry> {
+        match self.label_prefix.take() {
+            Some((_, node)) => {
+                let mut lines = self.doc.nodes[node].lines.clone();
+                if lines.is_empty() {
+                    let page = self.doc.nodes[node].frames.first().map_or(0, |f| f.0);
+                    let mut items: Vec<_> = self
+                        .doc
+                        .subtree(node)
+                        .into_iter()
+                        .flat_map(|m| self.doc.nodes[m].children.clone())
+                        .filter_map(|c| match c {
+                            Child::Item(r) => match &self.doc.item(r).kind {
+                                ItemKind::Text(t) => Some((r, t.origin, t.width)),
+                                _ => None,
+                            },
+                            Child::Node(_) => None,
+                        })
+                        .collect();
+                    items.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]));
+                    if let (Some(f), Some(l)) = (items.first(), items.last()) {
+                        lines.push(crate::layout::Line {
+                            page,
+                            baseline: f.1[1],
+                            x0: f.1[0],
+                            x1: l.1[0] + l.2,
+                            items: items.iter().map(|i| i.0).collect(),
+                            end: crate::layout::LineEnd::Last,
+                            rtl: false,
+                        });
+                    }
+                }
+                self.paragraph_of(node, lines, ctx)
+            }
+            None => Vec::new(),
+        }
+    }
+
+    pub(super) fn list_child(&mut self, c: &Child, ctx: &Ctx, counted: bool) -> Vec<Entry> {
         let Child::Node(m) = c else {
             return self.child(c, ctx);
         };
@@ -290,19 +387,29 @@ impl<'a> Lower<'a> {
                     let inner = if numbered && !is_list {
                         Ctx {
                             list: None,
-                            left: ctx.left + left,
                             ..ctx.clone()
                         }
                     } else {
                         ctx.clone()
                     };
+                    if is_list && !numbered {
+                        self.carry = ctx.list.map(|(num, level)| NumRef { level, num });
+                    }
                     let produced = self.child(k, &inner);
                     numbered |= produced.iter().any(|e| matches!(e, Entry::Par(..)));
                     blocks.extend(produced);
                 }
                 blocks
             }
-            NodeKind::ListBody | NodeKind::ListLabel | NodeKind::List { .. } => self.node(m, ctx),
+            NodeKind::ListLabel => {
+                if counted {
+                    if let Some(top) = self.enum_path.last_mut() {
+                        *top += 1;
+                    }
+                }
+                self.node(m, ctx)
+            }
+            NodeKind::ListBody | NodeKind::List { .. } => self.node(m, ctx),
             _ => {
                 let kids = self.doc.nodes[m].children.clone();
                 if matches!(
@@ -311,7 +418,7 @@ impl<'a> Lower<'a> {
                 ) {
                     let mut out = Vec::new();
                     for k in &kids {
-                        out.extend(self.list_child(k, ctx, left));
+                        out.extend(self.list_child(k, ctx, counted));
                     }
                     out
                 } else {
@@ -329,10 +436,14 @@ impl<'a> Lower<'a> {
         };
         match self.kind(*m) {
             NodeKind::ListLabel => {
+                let out = self.flush_label(ctx);
                 self.consume_subtree(*m);
                 let text = self.text_of(*m);
-                self.label_prefix = Some(text.trim().to_string());
-                Vec::new()
+                self.label_prefix = Some((text.trim().to_string(), *m));
+                if let Some(top) = self.enum_path.last_mut() {
+                    *top += 1;
+                }
+                out
             }
             NodeKind::Block { .. } | NodeKind::Align { .. } => {
                 let kids = self.doc.nodes[*m].children.clone();

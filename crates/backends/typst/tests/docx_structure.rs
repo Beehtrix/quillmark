@@ -27,67 +27,189 @@ fn a_list_starts_at_its_first_items_number_and_one_out_of_sequence_is_printed() 
     assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
 }
 
+/// What Word numbers a paragraph with: its `w:num`, level, the level's
+/// definition and the num's start override.
+#[derive(Debug)]
+struct Numbered {
+    num: String,
+    level: String,
+    format: String,
+    text: String,
+    start: Option<String>,
+    restart: Option<String>,
+    left: Option<i64>,
+}
+
+fn attr(n: roxmltree::Node, name: &str) -> Option<String> {
+    n.attributes()
+        .find(|a| a.name() == name)
+        .map(|a| a.value().to_string())
+}
+
+fn val(n: roxmltree::Node, tag: &str) -> Option<String> {
+    n.descendants()
+        .find(|d| d.has_tag_name(tag))
+        .and_then(|d| attr(d, "val"))
+}
+
+/// The `w:p` whose text runs read `text`, tabs left out.
+fn par<'a>(document: &'a roxmltree::Document, text: &str) -> roxmltree::Node<'a, 'a> {
+    document
+        .descendants()
+        .filter(|p| p.has_tag_name("p"))
+        .find(|p| {
+            p.descendants()
+                .filter(|t| t.has_tag_name("t"))
+                .filter_map(|t| t.text())
+                .collect::<String>()
+                == text
+        })
+        .unwrap_or_else(|| panic!("no paragraph {text:?}"))
+}
+
+fn numbered(w: &word::Word, text: &str) -> Option<Numbered> {
+    let numbering = w.xml("word/numbering.xml");
+    let numbering = roxmltree::Document::parse(&numbering).expect("well-formed");
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let pr = p.descendants().find(|d| d.has_tag_name("numPr"))?;
+    let (num, level) = (val(pr, "numId")?, val(pr, "ilvl")?);
+    let instance = numbering
+        .descendants()
+        .find(|n| n.has_tag_name("num") && attr(*n, "numId") == Some(num.clone()))
+        .expect("a num");
+    let restart = instance
+        .children()
+        .find(|o| o.has_tag_name("lvlOverride") && attr(*o, "ilvl") == Some(level.clone()))
+        .and_then(|o| val(o, "startOverride"));
+    let abstract_id = val(instance, "abstractNumId");
+    let lvl = numbering
+        .descendants()
+        .find(|n| n.has_tag_name("abstractNum") && attr(*n, "abstractNumId") == abstract_id)
+        .and_then(|a| {
+            a.children()
+                .find(|l| l.has_tag_name("lvl") && attr(*l, "ilvl") == Some(level.clone()))
+        })
+        .expect("a level definition");
+    let left = lvl
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .and_then(|d| attr(d, "left"))
+        .and_then(|v| v.parse().ok());
+    Some(Numbered {
+        num,
+        level,
+        format: val(lvl, "numFmt").expect("a format"),
+        text: val(lvl, "lvlText").expect("a text"),
+        start: val(lvl, "start"),
+        restart,
+        left,
+    })
+}
+
 #[test]
 fn sibling_nested_lists_each_start_at_their_own_number() {
     let w = render(&format!(
         "{PAGE}1. one\n  1. a\n  + b\n+ two\n  3. c\n  + d\n+ three\n  1. e\n"
     ));
-    let numbering = w.xml("word/numbering.xml");
-    let numbering = roxmltree::Document::parse(&numbering).expect("well-formed");
-    let document = w.xml("word/document.xml");
-    let document = roxmltree::Document::parse(&document).expect("well-formed");
-    let val = |n: roxmltree::Node, tag: &str| {
-        n.descendants()
-            .find(|d| d.has_tag_name(tag))
-            .and_then(|d| d.attributes().find(|a| a.name() == "val"))
-            .map(|a| a.value().to_string())
-    };
-    let start = |text: &str| {
-        let par = document
-            .descendants()
-            .filter(|p| p.has_tag_name("p"))
-            .find(|p| {
-                p.descendants()
-                    .filter(|t| t.has_tag_name("t"))
-                    .filter_map(|t| t.text())
-                    .collect::<String>()
-                    == text
-            })
-            .unwrap_or_else(|| panic!("no paragraph {text:?}"));
-        let num = val(par, "numId").expect("numbered");
-        let level = val(par, "ilvl").expect("a level");
-        let abstract_id = numbering
-            .descendants()
-            .find(|n| n.has_tag_name("num") && val_attr(*n, "numId") == Some(num.clone()))
-            .and_then(|n| val(n, "abstractNumId"))
-            .expect("a num");
-        let lvl = numbering
-            .descendants()
-            .find(|n| {
-                n.has_tag_name("abstractNum")
-                    && val_attr(*n, "abstractNumId") == Some(abstract_id.clone())
-            })
-            .and_then(|a| {
-                a.children()
-                    .find(|l| l.has_tag_name("lvl") && val_attr(*l, "ilvl") == Some(level.clone()))
-            })
-            .expect("a level definition");
-        (num, val(lvl, "start"))
-    };
-    let (a, b, c, d, e) = (start("a"), start("b"), start("c"), start("d"), start("e"));
-    assert_eq!(a.1.as_deref(), Some("1"));
-    assert_eq!(c.1.as_deref(), Some("3"));
-    assert_eq!(e.1.as_deref(), Some("1"));
-    assert_eq!(a.0, b.0);
-    assert_eq!(c.0, d.0);
-    assert_ne!(a.0, c.0);
+    let n = |t: &str| numbered(&w, t).expect("numbered");
+    let (a, b, c, d, e) = (n("a"), n("b"), n("c"), n("d"), n("e"));
+    assert_eq!(a.start.as_deref(), Some("1"));
+    assert_eq!(c.start.as_deref(), Some("3"));
+    assert_eq!(e.start.as_deref(), Some("1"));
+    assert_eq!(a.num, b.num);
+    assert_eq!(c.num, d.num);
+    assert_ne!(a.num, c.num);
     assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
 }
 
-fn val_attr(n: roxmltree::Node, name: &str) -> Option<String> {
-    n.attributes()
-        .find(|a| a.name() == name)
-        .map(|a| a.value().to_string())
+#[test]
+fn each_list_counts_in_a_numbering_of_its_own() {
+    let deep: String = (0..12)
+        .map(|i| {
+            format!(
+                "{}{} level {i}\n",
+                "  ".repeat(i),
+                if i % 2 == 0 { "-" } else { "+" }
+            )
+        })
+        .collect();
+    let w = render(&format!(
+        "{PAGE}+ one\n  - bullet\n+ two\n  + numbered\n\n- item\n  + x\n  + y\n\n  between\n\n  + z\n\n{deep}"
+    ));
+    let n = |t: &str| numbered(&w, t).expect("numbered");
+    assert_eq!(n("bullet").format, "bullet");
+    assert_eq!(n("numbered").format, "decimal");
+    let (x, z) = (n("x"), n("z"));
+    assert_ne!(x.num, z.num);
+    assert_eq!(z.restart.as_deref(), Some("1"));
+    let levels: Vec<Numbered> = (0..12).map(|i| n(&format!("level {i}"))).collect();
+    for (i, l) in levels.iter().enumerate() {
+        assert_eq!(l.format == "bullet", i % 2 == 0, "level {i}: {l:?}");
+    }
+    assert!(
+        levels.windows(2).all(|p| p[1].left > p[0].left),
+        "{levels:?}"
+    );
+}
+
+#[test]
+fn a_full_marker_prints_its_enum_ancestors_numbers() {
+    let w = render(&format!(
+        "{PAGE}#set enum(full: true, numbering: \"1.a.i.\")\n+ one\n  + one a\n  + one b\n    + deep\n+ two\n  - bullet\n    + under\n"
+    ));
+    let n = |t: &str| numbered(&w, t).expect("numbered");
+    assert!(n("deep").text.starts_with("1.b."), "{:?}", n("deep"));
+    assert!(n("under").text.starts_with("2."), "{:?}", n("under"));
+}
+
+#[test]
+fn an_item_opening_with_a_nested_list_keeps_its_number() {
+    let w = render(&format!("{PAGE}#enum([f1], enum([f1.1], [f1.2]), [f3])\n"));
+    let n = |t: &str| numbered(&w, t).expect("numbered");
+    let (f1, opening, rest, f3) = (n("f1"), n("1.f1.1"), n("f1.2"), n("f3"));
+    assert_eq!((&opening.num, &opening.level), (&f1.num, &f1.level));
+    assert_eq!((&f3.num, &f3.level), (&f1.num, &f1.level));
+    assert_ne!(rest.num, f1.num);
+    assert_eq!(rest.restart.as_deref(), Some("2"));
+}
+
+#[test]
+fn a_list_items_later_blocks_keep_its_text_indent() {
+    let w = render(&format!(
+        "{PAGE}- first para\n\n  second para\n+ with code\n\n  ```\n  code\n  ```\n"
+    ));
+    let pars = w.body();
+    let left = |t: &str| pars.iter().find(|p| p.text == t).and_then(|p| p.ind_left);
+    let item = |t| numbered(&w, t).expect("numbered").left;
+    assert_eq!(left("second para"), item("first para"));
+    assert_eq!(left("code"), item("with code"));
+    assert!(numbered(&w, "second para").is_none());
+}
+
+#[test]
+fn a_printed_label_with_no_body_keeps_a_paragraph_of_its_own() {
+    let w = render(&format!(
+        "{PAGE}#set enum(numbering: n => [Step #(n * 10):])\n+ one\n+\n+ three\n"
+    ));
+    assert!(w.texts().iter().any(|t| t == "Step 20:"), "{:?}", w.texts());
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let ind = par(&document, "Step 10:one")
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .expect("an indent");
+    assert!(attr(ind, "hanging").is_some(), "{ind:?}");
+    let numbering = w.xml("word/numbering.xml");
+    let numbering = roxmltree::Document::parse(&numbering).expect("well-formed");
+    assert!(
+        numbering
+            .descendants()
+            .filter(|a| a.has_tag_name("abstractNum"))
+            .all(|a| a.children().any(|l| l.has_tag_name("lvl"))),
+        "a printed list leaves an empty abstract numbering"
+    );
 }
 
 #[test]

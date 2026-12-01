@@ -614,7 +614,10 @@ impl<'a> Lower<'a> {
 
     pub(super) fn space_key(&self, n: NodeId, ctx: &Ctx) -> SpaceKey {
         if ctx.list.is_some() {
-            return (ctx.list, None, [0; 5]);
+            let list = ctx
+                .list
+                .map(|(num, level)| (self.abstract_of(num) as u32, level));
+            return (list, None, [0; 5]);
         }
         let heading = match self.kind(n) {
             NodeKind::Heading { level, .. } => Some(*level),

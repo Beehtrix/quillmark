@@ -322,8 +322,15 @@ impl<'a> Lower<'a> {
                 leader: TabLeader::Dot,
             }];
         }
+        let mut prefix = None;
         if let Some((num, level)) = ctx.list {
             props.numbering = Some(NumRef { level, num });
+            if let Some(o) = self.opening.take() {
+                props.numbering = Some(o.numbering);
+                props.indent = Some(o.indent);
+                props.tabs = o.tabs;
+                prefix = Some(o.label);
+            }
         }
         let mut out = Vec::new();
         if opens {
@@ -383,11 +390,31 @@ impl<'a> Lower<'a> {
                 props.style = Some(self.role_style(&name, next.as_deref()));
             }
         }
+        if prefix.is_none() {
+            if let Some((label, node)) = self.label_prefix.take() {
+                let at = self.doc.nodes[node]
+                    .frames
+                    .first()
+                    .map(|f| tw(f.1.x0 - ctx.left));
+                if let (Some(at), Some(indent)) = (at, props.indent.as_mut()) {
+                    let left = indent.left.unwrap_or(0);
+                    if left > at && indent.first.is_none() {
+                        indent.first = Some(FirstLine::Hanging(left - at));
+                        props.tabs.push(TabStop {
+                            kind: TabKind::Left,
+                            pos: left,
+                            leader: TabLeader::None,
+                        });
+                    }
+                }
+                prefix = Some(label);
+            }
+        }
         let (mut content, stops) = self.runs(n, &lines, ctx);
         props.tabs.extend(stops);
         props.tabs.sort_by_key(|t| t.pos);
         props.tabs.dedup_by_key(|t| t.pos);
-        if let Some(label) = self.label_prefix.take() {
+        if let Some(label) = prefix {
             content.insert(
                 0,
                 Inline::Run(Run {
