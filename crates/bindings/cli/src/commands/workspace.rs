@@ -63,16 +63,6 @@ pub fn execute(args: WorkspaceArgs) -> Result<()> {
         workspace(&quill, &json_data, &library)?
     };
 
-    if args.standalone && !args.output.join(PACKAGES_DIR).join(HELPER_DIR).is_dir() {
-        let occupied = fs::read_dir(&args.output).is_ok_and(|mut entries| entries.next().is_some());
-        if occupied {
-            return Err(CliError::InvalidArgument(format!(
-                "Workspace directory {} holds files no earlier export wrote, which --standalone \
-                 could overwrite; name an empty or new directory",
-                args.output.display()
-            )));
-        }
-    }
     clear_previous_export(&args.output)?;
     for (path, contents) in &workspace.files {
         write_file(&args.output.join(path), contents, false)?;
@@ -133,20 +123,19 @@ fn creation_timestamp(today: CalendarDate) -> i64 {
 
 /// Empty `packages/` and `fonts/` of an earlier export into `out`, so Typst
 /// loads no package or face this quill does not ship. A directory holding
-/// either without the helper package is not an export, and is refused.
+/// files without the helper package is not an export, and is refused.
 fn clear_previous_export(out: &Path) -> Result<()> {
-    let owned = [out.join(PACKAGES_DIR), out.join(FONTS_DIR)];
-    if !owned.iter().any(|dir| dir.exists()) {
+    if !fs::read_dir(out).is_ok_and(|mut entries| entries.next().is_some()) {
         return Ok(());
     }
     if !out.join(PACKAGES_DIR).join(HELPER_DIR).is_dir() {
         return Err(CliError::InvalidArgument(format!(
-            "Workspace directory {} holds a {PACKAGES_DIR}/ or {FONTS_DIR}/ directory \
-             no earlier export wrote; name an empty or new directory",
+            "Workspace directory {} holds files no earlier export wrote; name an empty or \
+             new directory",
             out.display()
         )));
     }
-    for dir in owned {
+    for dir in [out.join(PACKAGES_DIR), out.join(FONTS_DIR)] {
         if dir.exists() {
             fs::remove_dir_all(dir)?;
         }

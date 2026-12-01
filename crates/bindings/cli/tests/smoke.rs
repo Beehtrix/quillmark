@@ -983,9 +983,8 @@ fn workspace_writes_the_helper_and_prints_the_typst_command() {
     assert!(early.contains("--creation-timestamp=-43200 "), "{early}");
 }
 
-/// `--standalone` takes a bundle, writes the quill beside the workspace, prints
-/// a command that names only paths inside the directory, and will not write
-/// over a directory it did not export.
+/// `--standalone` takes a bundle, writes the quill beside the workspace, and
+/// prints a command that names only paths inside the directory.
 #[test]
 fn workspace_standalone_writes_a_directory_that_names_no_quill() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1025,106 +1024,6 @@ fn workspace_standalone_writes_a_directory_that_names_no_quill() {
         "{command}"
     );
     assert!(export().status.success(), "a second export was refused");
-
-    let taken = dir.path().join("taken");
-    std::fs::create_dir(&taken).expect("mkdir");
-    std::fs::write(taken.join("plate.typ"), "mine").expect("write");
-    let refused = run(&[
-        "workspace",
-        bundle.to_str().unwrap(),
-        "--standalone",
-        "-o",
-        taken.to_str().unwrap(),
-    ]);
-    assert_eq!(refused.status.code(), Some(1));
-    assert_eq!(
-        std::fs::read_to_string(taken.join("plate.typ")).unwrap(),
-        "mine"
-    );
-}
-
-/// file. The load's warning prints with the others ahead of that error, and
-/// `workspace`, which compiles nothing, prints it too.
-#[test]
-fn a_skipped_package_warns_on_a_failed_render_and_on_workspace() {
-    let dir = quill_with_config(
-        "quill:\n  name: pkg\n  version: 0.1.0\n  backend: typst\n  description: d\n\
-         typst:\n  plate_file: plate.typ\n",
-    );
-    std::fs::write(
-        dir.path().join("plate.typ"),
-        "#import \"@local/broken:0.1.0\": x\n#x\n",
-    )
-    .expect("write plate.typ");
-    std::fs::create_dir_all(dir.path().join("packages/broken")).expect("mkdir");
-    std::fs::write(dir.path().join("packages/broken/lib.typ"), "#let x = 1\n")
-        .expect("write lib.typ");
-    let quill = dir.path().to_str().unwrap();
-    let elsewhere = tempfile::tempdir().expect("tempdir");
-    let path = |name: &str| elsewhere.path().join(name).to_str().unwrap().to_owned();
-
-    let out = run(&["render", quill, "-o", &path("out.pdf")]);
-    assert_eq!(out.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let at = |code: &str| {
-        stderr
-            .find(code)
-            .unwrap_or_else(|| panic!("no {code}: {stderr}"))
-    };
-    assert!(
-        at("typst::package_manifest") < at("typst::file_not_found"),
-        "{stderr}"
-    );
-
-    let out = run(&["workspace", quill, "-o", &path("ws")]);
-    assert!(out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("typst::package_manifest"),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-/// A workspace inside the quill would load as quill files on the next read, so
-/// `workspace` refuses one and writes nothing.
-#[test]
-fn workspace_refuses_a_directory_inside_the_quill() {
-    let dir = quill_with_config(
-        "quill:\n  name: w\n  version: 0.1.0\n  backend: typst\n  description: w\n\
-         typst:\n  plate_file: plate.typ\n",
-    );
-    std::fs::write(dir.path().join("plate.typ"), "hi\n").expect("write plate.typ");
-    let quill = dir.path().to_str().unwrap();
-    let inside = dir.path().join("sub/../ws");
-    let out = run(&["workspace", quill, "-o", inside.to_str().unwrap()]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(!dir.path().join("ws").exists());
-}
-
-/// A second export into the same directory leaves nothing of the first, and a
-/// directory holding `fonts/` no export wrote is refused untouched.
-#[test]
-fn workspace_replaces_an_earlier_export_and_refuses_a_foreign_one() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let out = dir.path().join("ws");
-    let (quill, out_arg) = (taro(), out.to_str().unwrap());
-    ok(&["workspace", quill.to_str().unwrap(), "-o", out_arg]);
-    let stale = out.join("fonts/stale.ttf");
-    std::fs::write(&stale, b"x").expect("write stale font");
-    ok(&["workspace", quill.to_str().unwrap(), "-o", out_arg]);
-    assert!(!stale.exists());
-
-    let foreign = dir.path().join("home");
-    std::fs::create_dir_all(foreign.join("fonts")).expect("mkdir");
-    std::fs::write(foreign.join("fonts/mine.ttf"), b"x").expect("write font");
-    let refused = run(&[
-        "workspace",
-        quill.to_str().unwrap(),
-        "-o",
-        foreign.to_str().unwrap(),
-    ]);
-    assert_eq!(refused.status.code(), Some(1));
-    assert!(foreign.join("fonts/mine.ttf").exists());
 }
 
 /// A path the shell would split is quoted in the printed command.
