@@ -1693,12 +1693,20 @@ fn a_hint_on_what_it_cannot_apply_to_is_reported() {
 }
 
 #[test]
-fn form_and_signature_fields_are_reported_as_left_out() {
+fn form_and_signature_fields_are_reported_as_left_out_with_their_pages_and_kinds() {
     let w = render(&format!(
-        "{PAGE}Name: #qm.form-field(\"name\", type: \"text\", value: \"Ann\")\n\n\
+        "{PAGE}Name: #qm.form-field(\"name\", type: \"text\", value: \"Ann\")\n\
+         #pagebreak()\n\
          Signed: #qm.form-field(\"sig\", type: \"signature\")\n"
     ));
-    assert!(w.has("docx::form_field_declined"), "{:?}", w.codes);
+    let d = w
+        .warnings
+        .iter()
+        .find(|d| d.code.as_deref() == Some("docx::form_field_declined"))
+        .expect("form_field_declined");
+    assert_eq!(d.args["count"], serde_json::json!(2));
+    assert_eq!(d.args["pages"], serde_json::json!([1, 2]));
+    assert_eq!(d.args["kinds"], serde_json::json!(["signature", "text"]));
     assert!(!render(&format!("{PAGE}No fields.\n")).has("docx::form_field_declined"));
 }
 

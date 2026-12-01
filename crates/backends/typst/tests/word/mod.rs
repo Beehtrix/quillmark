@@ -50,6 +50,7 @@ pub const INDORSEMENT: &str = "#set page(width: 612pt, height: 792pt, margin: 72
 pub struct Word {
     pub parts: Vec<(String, Vec<u8>)>,
     pub codes: Vec<String>,
+    pub warnings: Vec<quillmark_core::error::Diagnostic>,
 }
 
 /// A paragraph that no other paragraph holds, in document order.
@@ -187,6 +188,7 @@ pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
             .iter()
             .filter_map(|w| w.code.clone())
             .collect(),
+        warnings: result.warnings,
     }
 }
 

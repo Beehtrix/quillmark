@@ -115,6 +115,11 @@ pub struct DocInfo {
 pub struct Notice {
     pub code: String,
     pub message: String,
+    /// How many of what the notice is about the export found.
+    pub count: usize,
+    /// The pages, from 1 and ascending, that hold what the notice is about,
+    /// or empty where the notice is not about ink on a page.
+    pub pages: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

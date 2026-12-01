@@ -208,7 +208,7 @@ fn a_face_without_a_word_clone_is_named_and_reported() {
 }
 
 #[test]
-fn ink_no_node_places_is_counted_as_dropped() {
+fn ink_no_node_places_is_counted_as_dropped_on_its_page() {
     let mut doc = paragraph("TeX Gyre Termes", &[("kept", LineEnd::Last)]);
     let stray = Node::new(Some(0), NodeKind::Strong);
     doc.nodes.push(stray);
@@ -236,6 +236,10 @@ fn ink_no_node_places_is_counted_as_dropped() {
     let (_, notices) = lower(&doc);
     let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
     assert_eq!(codes, ["docx::ink_dropped"]);
+    assert_eq!(
+        (notices[0].count, notices[0].pages.as_slice()),
+        (1, &[1][..])
+    );
 }
 
 #[test]

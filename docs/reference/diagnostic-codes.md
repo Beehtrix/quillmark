@@ -263,7 +263,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.
 - `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
-- `docx::probes_disabled`: the probed compile did not lay out the document's ink, so the Word file is read without its probes. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`.
+- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`.
 
 ## `acroform::`
 
@@ -426,7 +426,12 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
+| `docx::form_field_declined` | `count`, `pages`, `kinds` | structured |
+| `docx::ink_dropped` | `count`, `pages` | structured |
+| `docx::shape_dropped` | `count`, `pages` | structured |
 
+
+A `docx::` code's `pages` lists the pages, counted from 1 and ascending, that hold what it reports, and `count` is how many it reports. `kinds` lists the kinds of the fields left out, sorted, each one of `checkbox`, `choice`, `radio`, `signature` and `text`.
 
 `parse::missing_quill` looks code-determined and is not: it picks one of three sentences by re-reading the source, and no key records which.
 

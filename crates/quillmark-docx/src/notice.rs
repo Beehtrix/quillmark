@@ -1,7 +1,7 @@
 //! What a Word export carries less of: one code per kind of loss, with its
 //! message, and the tally the reader and lowering add to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::Notice;
 
@@ -66,9 +66,10 @@ impl Code {
         }
     }
 
-    /// The message for `n` occurrences, about `name` for a kind that names
-    /// what it is about.
-    pub fn message(self, name: &str, n: usize) -> String {
+    /// The message for `n` occurrences on `pages`, from 1, about `name` for a
+    /// kind that names what it is about.
+    pub fn message(self, name: &str, n: usize, pages: &[u32]) -> String {
+        let on = on_pages(pages);
         match self {
             Code::HintUnknown => {
                 format!("the hint {name:?} is not one the Word export knows, so it is ignored")
@@ -140,19 +141,19 @@ impl Code {
                  another where it is not installed"
             ),
             Code::ShapeDropped => format!(
-                "{n} drawn line(s) or box(es) that no table or decoration explains are left out \
-                 of the Word file"
+                "{n} drawn line(s) or box(es){on} that no table or decoration explains are left \
+                 out of the Word file"
             ),
             Code::InkDropped => {
-                format!("{n} piece(s) of text or image are left out of the Word file")
+                format!("{n} piece(s) of text or image{on} are left out of the Word file")
             }
-            Code::ProbesDisabled => "the probed compile did not lay out the document's ink, so \
-                                     the Word file is read without its probes and carries less \
-                                     structure"
+            Code::ProbesDisabled => "the layout probes the Word export adds moved the \
+                                     document's ink, so the Word file is read without them and \
+                                     carries less structure"
                 .into(),
             Code::FormFieldDeclined => format!(
-                "{n} form or signature field(s) the PDF carries as widgets have no Word \
-                 counterpart and are left out"
+                "{n} form or signature field(s){on}, which the PDF carries as widgets, have no \
+                 Word counterpart and are left out"
             ),
             Code::FootnoteNested => format!(
                 "{n} footnote(s) marked inside another footnote keep their number as printed \
@@ -166,14 +167,28 @@ impl Code {
     }
 }
 
+/// ` on page 2` or ` on pages 1, 3`, or nothing for no page.
+fn on_pages(pages: &[u32]) -> String {
+    let list = pages
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    match pages.len() {
+        0 => String::new(),
+        1 => format!(" on page {list}"),
+        _ => format!(" on pages {list}"),
+    }
+}
+
 /// The notices of one export. A raised notice is reported once, in the
-/// order notices are first raised; a counted one is reported with its count,
-/// in the order of [`Code`] and then of what it names, after every raised
-/// one.
+/// order notices are first raised; a counted one is reported with its count
+/// and the pages it was counted on, in the order of [`Code`] and then of what
+/// it names, after every raised one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tally {
     raised: Vec<(Code, String)>,
-    counted: BTreeMap<(Code, String), usize>,
+    counted: BTreeMap<(Code, String), (usize, BTreeSet<u32>)>,
 }
 
 impl Tally {
@@ -187,22 +202,32 @@ impl Tally {
     /// reported.
     pub fn count(&mut self, code: Code, name: &str, n: usize) {
         if n > 0 {
-            *self.counted.entry((code, name.to_string())).or_default() += n;
+            self.counted.entry((code, name.to_string())).or_default().0 += n;
         }
     }
 
+    /// Adds one to the count of `code` about `name`, on `page`, from 0.
+    pub fn count_on(&mut self, code: Code, name: &str, page: u32) {
+        let entry = self.counted.entry((code, name.to_string())).or_default();
+        entry.0 += 1;
+        entry.1.insert(page + 1);
+    }
+
     pub fn notices(&self) -> Vec<Notice> {
-        self.raised
+        let raised = self
+            .raised
             .iter()
-            .map(|(code, name)| (code, name, 1))
-            .chain(
-                self.counted
-                    .iter()
-                    .map(|((code, name), n)| (code, name, *n)),
-            )
-            .map(|(code, name, n)| Notice {
+            .map(|(code, name)| (*code, name, 1, Vec::new()));
+        let counted = self.counted.iter().map(|((code, name), (n, pages))| {
+            (*code, name, *n, pages.iter().copied().collect::<Vec<u32>>())
+        });
+        raised
+            .chain(counted)
+            .map(|(code, name, count, pages)| Notice {
                 code: code.as_str().into(),
-                message: code.message(name, n),
+                message: code.message(name, count, &pages),
+                count,
+                pages,
             })
             .collect()
     }
