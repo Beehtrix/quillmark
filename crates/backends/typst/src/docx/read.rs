@@ -260,6 +260,7 @@ macro_rules! cell_kind {
             colspan: $cell.colspan.get(StyleChain::default()).get() as u32,
             rowspan: $cell.rowspan.get(StyleChain::default()).get() as u32,
             header: $header,
+            breakable: $cell.breakable.get(StyleChain::default()).unwrap_or(true),
             fill,
             inset,
             borders,

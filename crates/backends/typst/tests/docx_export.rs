@@ -281,7 +281,6 @@ fn measured_pitch_distances_tables_and_a_first_page_float() {
         1,
         "the auto column does not wrap"
     );
-    assert!(xml.contains("<w:cantSplit/>"));
     assert!(xml.contains("<w:titlePg/>"));
     let footers: String = parts
         .iter()
@@ -302,6 +301,43 @@ fn measured_pitch_distances_tables_and_a_first_page_float() {
 }
 
 const NS_W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+#[test]
+fn a_row_breaks_across_pages_in_word_where_it_does_in_typst() {
+    let (parts, codes) = render(
+        "#set page(width: 200pt, height: 200pt, margin: 20pt)\n\
+         #table(columns: 2, rows: (auto, auto, 20pt, auto),\n\
+         table.header[H][H], [Short], [#lorem(60)], [fixed], [row],\n\
+         table.cell(breakable: false)[whole], [row])\n\
+         #block(breakable: false, table(columns: 1, [kept]))\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let rows: Vec<(String, bool)> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "tr")
+        .map(|tr| {
+            let first = tr
+                .descendants()
+                .find(|n| n.tag_name().name() == "tc")
+                .unwrap();
+            let text = first
+                .descendants()
+                .filter(|n| n.tag_name().name() == "t")
+                .filter_map(|n| n.text())
+                .collect();
+            let split = tr.descendants().any(|n| n.tag_name().name() == "cantSplit");
+            (text, split)
+        })
+        .collect();
+    let kept = |t: &str| rows.iter().find(|r| r.0 == t).map(|r| r.1);
+    assert_eq!(kept("H"), Some(true), "{rows:?}");
+    assert_eq!(kept("Short"), Some(false), "{rows:?}");
+    assert_eq!(kept("fixed"), Some(true), "{rows:?}");
+    assert_eq!(kept("whole"), Some(true), "{rows:?}");
+    assert_eq!(kept("kept"), Some(true), "{rows:?}");
+    assert!(!codes.iter().any(|c| c == "docx::ink_dropped"), "{codes:?}");
+}
 
 fn fixture_parts(name: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path(name)).expect("loads");

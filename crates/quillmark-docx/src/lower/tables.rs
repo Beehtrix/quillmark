@@ -576,9 +576,13 @@ impl<'a> Lower<'a> {
                 });
             }
             let height = bounds.map(|(_, y0, y1)| tw(y1 - y0));
+            let unbreakable = cells.iter().any(|&m| {
+                matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
+                    if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))
+            });
             rows.push(Row {
                 props: RowProps {
-                    cant_split: true,
+                    cant_split: unbreakable || (r as u32) < header_rows,
                     header: (r as u32) < header_rows,
                     min_height: height,
                 },
