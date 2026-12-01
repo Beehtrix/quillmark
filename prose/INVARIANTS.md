@@ -206,6 +206,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 - A gap inside a line that no glyph sets is the one place a width picks what Word gets: a space when it is word sized, a tab to where the next run starts when it is wider. Typst leaves no item for the spacing an `h` or a stack sets, so no tag can say, and either choice prints the next run where Typst set it.
 - Lines of one node that no break opportunity joins are lines Typst set apart, as a stack's children are, and each keeps its own line. Which characters Typst may break between is the engine's knowledge, so the reader decides it, and lowering joins only what the reader calls a wrap.
+- A group Typst parents to an element that stays in the flow, as it does each piece of a table cell broken across pages, is read under that element, and what one piece leaves open the next reopens, as Typst's own PDF tagger does. The cell's tags hold none of its content then, so a reader that walks the pieces under whatever the flow has open empties every cell of the row.
 
 **The Word writer knows no Typst and no quill.** `quillmark-docx` depends on neither Typst nor core, and no Typst type, element name or field crosses into it. Its lowering never branches on a quill and holds no quill's constants. A Typst upgrade then touches only the backend's reader, and lowering is tested from layout values built in Rust.
 
