@@ -287,6 +287,31 @@ fn a_drawn_rule_or_filled_block_is_reported_anchored_and_a_border_or_decoration_
 }
 
 #[test]
+fn a_table_keeps_with_what_its_block_or_figure_keeps_it_with() {
+    let w = render(&format!(
+        "{PAGE}#block(breakable: false)[AGREED:\n\
+         #grid(columns: 2, [For A], [For B])\n\
+         #grid(columns: 2, [Sign A], [Sign B])]\nAfter.\n"
+    ));
+    for text in ["AGREED:", "For A", "For B"] {
+        assert!(w.par(text).keep_next, "{text}");
+    }
+    assert!(
+        !w.par("Sign A").keep_next,
+        "the block's last row is not kept with what follows the block"
+    );
+
+    let w = render(&format!(
+        "{PAGE}#set figure.caption(position: bottom)\n\
+         #figure(table(columns: 1, [Cell]), caption: [Cap])\n"
+    ));
+    assert!(
+        w.par("Cell").keep_next,
+        "a figure's table keeps with its caption"
+    );
+}
+
+#[test]
 fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
     let fg = "foreground: place(top + right, dx: -5pt, dy: 5pt)[DRAFT]";
     let bg = "background: rect(width: 100%, height: 100%, fill: luma(240))";
