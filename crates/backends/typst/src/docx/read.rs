@@ -6,7 +6,10 @@
 //! node the same way; the par probe gives the paragraph it opens its style.
 //! Inside a barrier (an artifact, or a group [`relocated`] from its anchor)
 //! the flow's open nodes do not apply and are restored at its end; a
-//! repeated table cell and a footnote's reference mark drop their ink.
+//! repeated table cell and a footnote's reference mark drop their ink. A
+//! group whose logical parent stays in the flow, a table cell broken across
+//! pages, is read under that parent's node, and what one of its fragments
+//! leaves open the next reopens, as Typst's own PDF tagger does.
 //!
 //! A post-pass then makes each run of inline children of a non-inline node a
 //! paragraph, forms each paragraph's lines once, and measures frames and
@@ -136,6 +139,8 @@ struct Reader<'a> {
     out: LayoutDoc,
     stack: Vec<Open>,
     saved: Vec<(Location, Vec<Open>)>,
+    /// What the last fragment of a broken element left open, by element.
+    unfinished: HashMap<Location, Vec<Open>>,
     by_loc: HashMap<Location, NodeId>,
     fonts: HashMap<(String, bool, bool), FontId>,
     images: HashMap<u128, ImageId>,
@@ -186,6 +191,7 @@ pub(crate) fn read(
         },
         stack: Vec::new(),
         saved: Vec::new(),
+        unfinished: HashMap::new(),
         by_loc: HashMap::new(),
         fonts: HashMap::new(),
         images: HashMap::new(),
@@ -254,6 +260,7 @@ macro_rules! cell_kind {
             colspan: $cell.colspan.get(StyleChain::default()).get() as u32,
             rowspan: $cell.rowspan.get(StyleChain::default()).get() as u32,
             header: $header,
+            breakable: $cell.breakable.get(StyleChain::default()).unwrap_or(true),
             fill,
             inset,
             borders,
@@ -542,7 +549,10 @@ impl Reader<'_> {
                             self.walk(&group.frame, ts);
                             self.stack = outer;
                         }
-                        None => self.walk(&group.frame, ts),
+                        None => match group.parent.map(|p| p.location) {
+                            Some(loc) => self.logical_child(loc, &group.frame, ts),
+                            None => self.walk(&group.frame, ts),
+                        },
                     }
                     if raster {
                         self.in_raster -= 1;
@@ -715,6 +725,40 @@ impl Reader<'_> {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Walks a fragment of the element at `loc` that Typst laid out apart
+    /// from its tags, as it does a table cell broken across pages: under
+    /// that element's node, with what the previous fragment left open
+    /// reopened, and what this one leaves open kept for the next.
+    fn logical_child(&mut self, loc: Location, frame: &Frame, ts: Transform) {
+        let repeated = self
+            .flow
+            .elements()
+            .get_by_loc(&loc)
+            .and_then(|e| {
+                e.to_packed::<TableCell>()
+                    .map(|c| c.is_repeated.get(StyleChain::default()))
+            })
+            .unwrap_or(false);
+        let node = match self.by_loc.get(&loc) {
+            _ if repeated => None,
+            Some(&n) => Some(n),
+            None => return self.walk(frame, ts),
+        };
+        let at = self.stack.len();
+        self.push(Key::Elem(loc), node, false);
+        if let Some(rest) = self.unfinished.remove(&loc) {
+            self.stack.extend(rest);
+        }
+        self.walk(frame, ts);
+        if self.stack.get(at).is_some_and(|o| o.key == Key::Elem(loc)) {
+            let rest = self.stack.split_off(at + 1);
+            if !rest.is_empty() {
+                self.unfinished.insert(loc, rest);
+            }
+            self.stack.truncate(at);
         }
     }
 

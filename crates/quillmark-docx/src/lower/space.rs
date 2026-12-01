@@ -206,7 +206,8 @@ pub(super) struct Rows {
 pub(super) enum Hold {
     None,
     /// A block that does not break keeps each paragraph's lines together
-    /// and with the next; a sticky one keeps its last with what follows.
+    /// and with the next, and each table row whole; a sticky one keeps its
+    /// last with what follows.
     Block {
         sticky: bool,
         breakable: bool,
@@ -218,9 +219,23 @@ pub(super) enum Hold {
 impl Hold {
     fn apply(self, blocks: &mut [Block]) {
         let count = blocks.len();
+        let whole_rows = matches!(
+            self,
+            Hold::Block {
+                breakable: false,
+                ..
+            }
+        );
         for (i, b) in blocks.iter_mut().enumerate() {
-            let Block::Paragraph(p) = b else {
-                continue;
+            let p = match b {
+                Block::Paragraph(p) => p,
+                Block::Table(t) if whole_rows => {
+                    for row in &mut t.rows {
+                        row.props.cant_split = true;
+                    }
+                    continue;
+                }
+                _ => continue,
             };
             let last = i + 1 == count;
             match self {

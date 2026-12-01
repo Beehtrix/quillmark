@@ -523,6 +523,8 @@ pub enum NodeKind {
         colspan: u32,
         rowspan: u32,
         header: bool,
+        /// Whether Typst may break the cell, and so its rows, across pages.
+        breakable: bool,
         fill: Option<Rgb>,
         inset: Sides,
         borders: [Option<(f64, Rgb)>; 4],

@@ -212,6 +212,33 @@ fn a_repeated_header_row_is_read_once() {
 }
 
 #[test]
+fn a_row_broken_across_pages_keeps_its_text_in_its_cells() {
+    let doc = read(
+        "#set page(width: 200pt, height: 200pt, margin: 20pt)\n\
+         #table(columns: 2, [Short], [#lorem(80)], [c], [d])\n",
+    );
+    let cells = find(&doc, |k| matches!(k, NodeKind::Cell { row: 0, .. }));
+    assert_eq!(text(&doc, cells[0]), "Short");
+    let long: Vec<NodeId> = paragraphs(&doc)
+        .into_iter()
+        .filter(|&p| doc.ancestor(p, |k| matches!(k, NodeKind::Cell { .. })) == Some(cells[1]))
+        .collect();
+    assert_eq!(long.len(), 1, "one paragraph across the break");
+    let pages: Vec<u32> = doc.nodes[long[0]].lines.iter().map(|l| l.page).collect();
+    assert!(pages.last() > pages.first(), "{pages:?}");
+    let table = find(&doc, |k| matches!(k, NodeKind::Table { .. }))[0];
+    assert!(
+        doc.subtree(table)
+            .into_iter()
+            .filter(|&p| doc.nodes[p].kind.forms_paragraph() && !doc.nodes[p].lines.is_empty())
+            .all(|p| doc
+                .ancestor(p, |k| matches!(k, NodeKind::Cell { .. }))
+                .is_some()),
+        "no text outside a cell"
+    );
+}
+
+#[test]
 fn the_inline_run_of_a_block_without_a_paragraph_becomes_one() {
     let doc = read(&format!(
         "{PAGE}#block[first run #block[inner] second run]\n#align(center)[centred]\n#box[no wrap here]\n"
