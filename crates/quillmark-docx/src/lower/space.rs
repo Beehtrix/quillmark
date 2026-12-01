@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    Block, Drawing, Inline, Line, ParProps, Paragraph, Row, Run, RunContent, RunProps, Spacing,
-    Table, Toc, Twips,
+    Block, Drawing, Frame, Inline, Line, ParProps, Paragraph, Row, Run, RunContent, RunProps,
+    Spacing, Table, Toc, Twips,
 };
 
 use super::paragraph::style_of;
@@ -537,6 +537,7 @@ impl<'a> Flow<'a> {
         } else {
             0.2 * at.pitch
         };
+        let before = before - self.frame_edges(&p);
         p.props.spacing.get_or_insert_with(Spacing::default).before = Some(tw(before.max(0.0)));
         if self.body.is_some() {
             self.open(&mut p, at.page);
@@ -544,6 +545,27 @@ impl<'a> Flow<'a> {
         }
         self.prev = Some(at.end);
         self.out().push(Block::Paragraph(p));
+    }
+
+    /// The height Word gives the frame edges between the block before and
+    /// `p`: the bottom of a frame that ends there and the top of one that
+    /// begins, none inside the one box Word draws around equal frames.
+    fn frame_edges(&mut self, p: &Paragraph) -> f64 {
+        let edge = |f: &Option<Frame>, pad: fn(&Frame) -> u32| {
+            f.as_ref().map_or(0.0, |f| {
+                pad(f) as f64 + f.border().map_or(0.0, |b| b.size as f64 / 8.0)
+            })
+        };
+        let sides = |p: &Paragraph| p.props.indent.map(|i| (i.left, i.right));
+        let above = match self.out().last() {
+            Some(Block::Paragraph(q)) => Some(q),
+            _ => None,
+        };
+        match above {
+            Some(q) if q.props.frame == p.props.frame && sides(q) == sides(p) => 0.0,
+            Some(q) => edge(&q.props.frame, |f| f.bottom) + edge(&p.props.frame, |f| f.top),
+            None => edge(&p.props.frame, |f| f.top),
+        }
     }
 
     /// A table: the paragraph before it takes the gap above it as space

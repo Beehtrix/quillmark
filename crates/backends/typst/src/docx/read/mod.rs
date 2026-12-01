@@ -139,6 +139,9 @@ struct Reader<'a> {
     /// A par or block node's text edges, resolved against the face of its
     /// first text.
     edges: HashMap<NodeId, (Value, Value)>,
+    /// The inset of each painted block and box, and the page its backdrop
+    /// was last read on.
+    backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
     /// A table node's column sizes and the text size an `em` resolves at.
     sizings: HashMap<NodeId, (Vec<Sizing>, f64)>,
     /// Inside ink already carried as a picture: tags still open and close
@@ -190,6 +193,7 @@ pub(crate) fn read(
         probe: None,
         number_text: None,
         edges: HashMap::new(),
+        backdrops: HashMap::new(),
         sizings: HashMap::new(),
         in_raster: 0,
         toc_led: None,

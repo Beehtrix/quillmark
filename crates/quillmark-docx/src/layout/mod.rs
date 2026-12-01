@@ -276,6 +276,9 @@ pub struct Shape {
     pub geometry: Geometry,
     pub fill: Option<Rgb>,
     pub stroke: Option<(f64, Rgb)>,
+    /// The shape is what the block or box of its node paints behind its
+    /// content, which sits this far inside it.
+    pub backdrop: Option<Sides>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

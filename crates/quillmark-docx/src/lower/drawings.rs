@@ -1,5 +1,5 @@
 use crate::layout::{
-    ArtifactKind, Child, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
+    ArtifactKind, Child, Flow, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
     NodeKind, Rect,
 };
 use crate::model::{
@@ -162,6 +162,43 @@ impl<'a> Lower<'a> {
             },
             at,
         )]
+    }
+
+    /// The backdrop of painted block or box `n` on `page`.
+    pub(super) fn backdrop(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
+        self.doc.nodes[n].children.iter().find_map(|c| match c {
+            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                ItemKind::Shape(s) if s.backdrop.is_some() => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Whether Word can paint `n`'s backdrop as the shading and borders of
+    /// its text: `n` holds running text and nothing else that draws.
+    pub(super) fn framed(&self, n: NodeId) -> bool {
+        let mut text = false;
+        for m in self.doc.subtree(n) {
+            let kind = self.kind(m);
+            if m != n && !matches!(kind.flow(), Flow::Paragraph | Flow::Inline | Flow::Bracket) {
+                return false;
+            }
+            let decoration = matches!(
+                kind,
+                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+            );
+            for c in &self.doc.nodes[m].children {
+                let Child::Item(r) = c else { continue };
+                match &self.doc.item(*r).kind {
+                    ItemKind::Text(_) => text = true,
+                    ItemKind::Mark(_) => {}
+                    ItemKind::Shape(s) if decoration || (m == n && s.backdrop.is_some()) => {}
+                    _ => return false,
+                }
+            }
+        }
+        text
     }
 
     /// The shapes inside `n`'s inline content that no decoration explains,
