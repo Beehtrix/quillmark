@@ -308,6 +308,13 @@ pub enum PointHint {
     Keep,
     /// The name a reader without the face should use for `family`.
     Font { family: String, alt: String },
+    /// A task item's box, ticked where `done`, on `baseline` in text of
+    /// `size`.
+    Task {
+        done: bool,
+        size: f64,
+        baseline: f64,
+    },
 }
 
 /// One level of a numbering scheme, as the quill describes it.

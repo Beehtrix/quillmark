@@ -89,6 +89,18 @@ impl Reader<'_> {
                     None => self.push(Key::Bracket(kind), None, false),
                 }
             }
+            "task" => {
+                if close {
+                    self.close_bracket(Bracket::Task);
+                    return;
+                }
+                self.ink(ItemKind::Mark(PointHint::Task {
+                    done: matches!(get("done"), Value::Bool(true)),
+                    size: self.text_size(),
+                    baseline: at.y.to_pt(),
+                }));
+                self.push(Key::Bracket(Bracket::Task), None, false);
+            }
             "break" => {
                 let to = match get("to") {
                     Value::Str(s) if s.as_str() == "odd" => Some(Parity::Odd),

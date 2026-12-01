@@ -339,6 +339,59 @@ fn a_table_keeps_with_what_its_block_or_figure_keeps_it_with() {
 }
 
 #[test]
+fn a_centred_text_box_is_as_wide_as_its_wrapped_lines_and_centred_on_them() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 20pt)\n\
+         #place(top + left, dx: 50pt, dy: 20pt, block(width: 120pt, \
+         align(center)[Several words that wrap over a few lines here]))\n\
+         #place(top + left, dx: 200pt, dy: 120pt, block(width: 100pt, align(center)[Alone]))\n\
+         Text.\n",
+    );
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let span = |text: &str| -> (f64, f64) {
+        let anchor = doc
+            .descendants()
+            .find(|n| {
+                n.tag_name().name() == "anchor"
+                    && n.descendants()
+                        .any(|t| t.text().is_some_and(|t| t.contains(text)))
+            })
+            .expect("the text box");
+        let child = |name: &str| {
+            anchor
+                .children()
+                .find(|c| c.tag_name().name() == name)
+                .expect("a child")
+        };
+        let x: f64 = child("positionH")
+            .descendants()
+            .find_map(|n| n.text())
+            .expect("an offset")
+            .parse()
+            .unwrap();
+        let cx: f64 = child("extent").attribute("cx").unwrap().parse().unwrap();
+        (x / 12700.0, cx / 12700.0)
+    };
+    let (x, width) = span("Several");
+    assert!(
+        (100.0..=130.0).contains(&width),
+        "wrapped lines set in 120 pt sit in a box {width} pt wide"
+    );
+    assert!(
+        (x + width / 2.0 - 130.0).abs() < 8.0,
+        "box centred at {}",
+        x + width / 2.0
+    );
+    let (x, width) = span("Alone");
+    assert!(
+        (x + width / 2.0 - 270.0).abs() < 1.0,
+        "one line's box is centred at {}",
+        x + width / 2.0
+    );
+}
+
+#[test]
 fn a_one_line_text_box_is_as_tall_as_its_line() {
     let w = render(&format!(
         "{PAGE}#place(top + center, dy: 20pt, text(size: 48pt)[CUI])\nText.\n"
@@ -2030,4 +2083,15 @@ fn right_to_left_text_is_stored_in_reading_order_and_marked_right_to_left() {
 
     let w = word::render_hosted(&format!("{PAGE}{fonts}#set text(lang: \"he\")\n- פריט\n"));
     assert!(w.has("docx::direction_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_task_box_is_a_ballot_box_character_ahead_of_its_items_text() {
+    let w = render(&format!(
+        "{PAGE}- #qm._qm-task(false)[open]\n- #qm._qm-task(true)[done]\n- #qm._qm-task(true)[]\n"
+    ));
+    let body = w.body();
+    let texts: Vec<&str> = body.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["\u{2610} open", "\u{2612} done", "\u{2612}"]);
+    assert!(body.iter().all(|p| p.drawings.is_empty()), "{body:#?}");
 }

@@ -78,6 +78,7 @@ enum Bracket {
     Align,
     Columns,
     Box,
+    Task,
 }
 
 impl Bracket {
@@ -93,6 +94,7 @@ impl Bracket {
             "align" => Bracket::Align,
             "columns" => Bracket::Columns,
             "box" => Bracket::Box,
+            "task" => Bracket::Task,
             _ => return None,
         })
     }
