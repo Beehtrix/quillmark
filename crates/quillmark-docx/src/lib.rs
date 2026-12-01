@@ -25,6 +25,7 @@
 pub mod layout;
 pub mod link;
 pub mod lower;
+pub mod math;
 pub mod model;
 pub mod notice;
 pub mod validate;

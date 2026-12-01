@@ -9,15 +9,15 @@ use super::kinds::{cell_style, node_kind, smart_index};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, FontFace, Geometry, ImageFormat, ItemKind, NodeId, NodeKind, PointHint, Rect,
-    Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, NodeId,
+    NodeKind, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
 use typst::introspection::{Introspector, Location, Tag};
 use typst::layout::{
-    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, Point, Sides as TSides, Size,
-    Transform,
+    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, OuterHAlignment, Point,
+    Sides as TSides, Size, SpecificAlignment, Transform,
 };
 use typst::math::EquationElem;
 use typst::model::{
@@ -52,6 +52,19 @@ macro_rules! cell_kind {
 }
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
+
+/// The largest size of the text `frame` sets, which in an equation is the
+/// size of all but its scripts.
+fn text_size(frame: &Frame) -> Option<f64> {
+    frame
+        .items()
+        .filter_map(|(_, item)| match item {
+            FrameItem::Text(t) => Some(t.size.to_pt()),
+            FrameItem::Group(g) => text_size(&g.frame),
+            _ => None,
+        })
+        .reduce(f64::max)
+}
 
 impl Reader<'_> {
     /// A picture of `item`'s ink in place: whether one was made, or `None`
@@ -156,6 +169,15 @@ impl Reader<'_> {
                 rest[end].0.transform(ts).x.to_pt(),
             )
         });
+        if let Some(kind) = self.office_math(eq, &group, ts, span) {
+            match span {
+                Some(_) => self.ink(kind),
+                None => self.held = Some(kind),
+            }
+            self.in_raster += 1;
+            self.equations.push(loc);
+            return;
+        }
         let source = eq.span().id().and_then(|id| {
             let source = self.world.source(id).ok()?;
             let range = source.find(eq.span())?.range();
@@ -179,6 +201,37 @@ impl Reader<'_> {
             Some(None) => self.tally.count(Code::PictureFailed, "", 1),
             None => {}
         }
+    }
+
+    /// The equation `eq`, whose ink is `group`, as Office Math, across
+    /// `span` where it is inline: `None` where it has no Office Math form or
+    /// no ink of it shows on the page.
+    fn office_math(
+        &mut self,
+        eq: &Packed<EquationElem>,
+        group: &FrameItem,
+        ts: Transform,
+        span: Option<(f64, f64)>,
+    ) -> Option<ItemKind> {
+        let (body, number) = super::math::office_math(eq, self.world, self.flow)?;
+        let r = ink_box(group, Point::zero(), ts)?;
+        let (x0, x1) = span.map_or((r.x0, r.x1), |(a, b)| (a.min(r.x0), b.max(r.x1)));
+        let rect = Rect { x0, x1, ..r };
+        let FrameItem::Group(g) = group else {
+            return None;
+        };
+        let size = text_size(&g.frame)? * ts.sy.get().abs();
+        let start = matches!(
+            eq.number_align.get(StyleChain::default()),
+            SpecificAlignment::H(OuterHAlignment::Start | OuterHAlignment::Left)
+                | SpecificAlignment::Both(OuterHAlignment::Start | OuterHAlignment::Left, _)
+        );
+        Some(ItemKind::Math(Equation {
+            body,
+            rect,
+            size,
+            number: number.map(|text| EquationNumber { text, start }),
+        }))
     }
 
     /// Places the held picture of a display equation in the innermost open

@@ -42,6 +42,7 @@ fn text(p: &Paragraph) -> String {
             Inline::Hyperlink(h) => h.runs.iter().for_each(|r| run_text(r, &mut out)),
             Inline::Field(f) => f.result.iter().for_each(|r| run_text(r, &mut out)),
             Inline::Control(_) => out.push_str("[control]"),
+            Inline::Math(_) => out.push_str("[math]"),
             Inline::BookmarkStart { .. } | Inline::BookmarkEnd { .. } => {}
         }
     }

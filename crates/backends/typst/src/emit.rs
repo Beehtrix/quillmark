@@ -2309,12 +2309,7 @@ mod tests {
         };
         assert_eq!(
             breaks("Jane.Doe@us.af.mil", &[]),
-            [
-                "Jane.",
-                "Jane.Doe@",
-                "Jane.Doe@us.",
-                "Jane.Doe@us.af."
-            ]
+            ["Jane.", "Jane.Doe@", "Jane.Doe@us.", "Jane.Doe@us.af."]
         );
         assert_eq!(breaks("x@(y)", &[]), ["x@"]);
         assert_eq!(

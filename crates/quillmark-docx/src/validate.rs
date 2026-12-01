@@ -196,7 +196,7 @@ impl Check<'_> {
                         self.found.push(Violation::BookmarkId(*id));
                     }
                 }
-                Inline::BookmarkEnd { .. } => {}
+                Inline::BookmarkEnd { .. } | Inline::Math(_) => {}
             }
         }
     }
