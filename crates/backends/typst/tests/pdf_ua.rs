@@ -63,3 +63,19 @@ fn a_document_with_form_fields_exports_plain_without_a_warning() {
     assert!(!claims_ua(&pdf));
     assert!(ua_warnings(&warnings).is_empty(), "{warnings:?}");
 }
+
+#[test]
+fn a_markdown_equation_carries_its_tex_as_alt_text() {
+    let session = common::body_session(common::content(
+        "Inline $x^2 + \\frac{a}{b}$ math.\n\n$$\\sum_{i=1}^n i$$\n",
+    ));
+    let result = session
+        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .expect("render");
+    assert!(
+        ua_warnings(&result.warnings).is_empty(),
+        "{:?}",
+        result.warnings
+    );
+    assert!(claims_ua(&result.artifacts[0].bytes));
+}
