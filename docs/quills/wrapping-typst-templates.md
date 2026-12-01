@@ -209,7 +209,7 @@ Then open the quill in studio, clear the form and look at the blank page:
 npx quillkit serve --open
 ```
 
-The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in your vendored copy, and say in the quill's notes that you changed it.
+The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in your vendored copy, and keep a note of the edit beside it.
 
 ## With Claude Code
 
