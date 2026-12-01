@@ -517,3 +517,7 @@ to render; the
 [CLI reference](../cli/reference.md#workspace) lists what each one loads. The
 command also runs the installed `typst`, whose release can differ from the one
 `quillmark --version` names.
+
+## Exporting a Typst Project
+
+`quillmark workspace --standalone` writes one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark, so a document is never held by the engine that rendered it. The prose lives in the generated `packages/local/quillmark-helper/` and the plate reads it from there, which is the plate's structure and not that of a hand-written Typst document.

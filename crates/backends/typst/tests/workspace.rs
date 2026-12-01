@@ -1,7 +1,7 @@
 //! The workspace Typst's own tooling compiles a plate from.
 
 use quillmark_core::quill::{FileTreeNode, Quill};
-use quillmark_typst::workspace::workspace;
+use quillmark_typst::workspace::{standalone, workspace};
 
 /// `files` are inserted under their `/`-joined tree paths.
 fn quill(yaml: &str, files: &[(&str, &[u8])]) -> Quill {
@@ -166,4 +166,47 @@ fn a_workspace_carries_the_library_font_files() {
         .filter(|p| p.starts_with("fonts/host-"))
         .collect();
     assert_eq!(fonts, ["fonts/host-0.ttf"]);
+}
+
+/// A standalone export carries the quill's files at their own paths, and its
+/// packages only at the paths Typst resolves.
+#[test]
+fn a_standalone_export_carries_the_quill_beside_the_workspace() {
+    let manifest = b"[package]\nnamespace = \"preview\"\nname = \"p\"\nversion = \"1.2.0\"\n\
+                     entrypoint = \"lib.typ\"\n";
+    let q = quill(
+        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n",
+        &[
+            ("plate.typ", b"#import \"@preview/p:1.2.0\": x\n"),
+            ("assets/seal.svg", b"<svg/>"),
+            ("packages/vendor-x/typst.toml", manifest),
+            ("packages/vendor-x/lib.typ", b"#let x = 1\n"),
+        ],
+    );
+    let ws = standalone(&q, &serde_json::json!({}), &Default::default()).expect("standalone");
+    let has = |path: &str| {
+        ws.files
+            .iter()
+            .any(|(p, _)| p.as_path() == std::path::Path::new(path))
+    };
+    assert!(has("plate.typ") && has("assets/seal.svg"));
+    assert!(has("packages/preview/p/1.2.0/lib.typ"));
+    assert!(has("packages/local/quillmark-helper/0.2.0/lib.typ"));
+    assert!(!has("packages/vendor-x/lib.typ"));
+}
+
+/// A quill file where the export writes a font is refused, not overwritten.
+#[test]
+fn a_standalone_export_refuses_a_quill_file_at_a_path_it_writes() {
+    let q = quill(
+        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n",
+        &[("plate.typ", b"hi\n"), ("fonts/Roboto.ttf", b"notes")],
+    );
+    let Err(err) = standalone(&q, &serde_json::json!({}), &Default::default()) else {
+        panic!("the export overwrote a quill file");
+    };
+    assert_eq!(
+        err.diagnostics()[0].code.as_deref(),
+        Some("typst::standalone_path")
+    );
 }

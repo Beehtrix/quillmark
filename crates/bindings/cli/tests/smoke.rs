@@ -983,7 +983,66 @@ fn workspace_writes_the_helper_and_prints_the_typst_command() {
     assert!(early.contains("--creation-timestamp=-43200 "), "{early}");
 }
 
-/// A package the load skips for its manifest fails a render as a missing
+/// `--standalone` takes a bundle, writes the quill beside the workspace, prints
+/// a command that names only paths inside the directory, and will not write
+/// over a directory it did not export.
+#[test]
+fn workspace_standalone_writes_a_directory_that_names_no_quill() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bundle = dir.path().join("taro.quill");
+    ok(&[
+        "pack",
+        taro().to_str().unwrap(),
+        "-o",
+        bundle.to_str().unwrap(),
+    ]);
+    let out = dir.path().join("ws");
+    let export = || {
+        run(&[
+            "workspace",
+            bundle.to_str().unwrap(),
+            "--standalone",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+    };
+    let first = export();
+    let stdout = String::from_utf8_lossy(&first.stdout);
+    assert!(first.status.success(), "{stdout}");
+    assert!(out.join("plate.typ").is_file());
+    assert!(
+        out.join("packages/local/quillmark-helper/0.2.0/lib.typ")
+            .is_file()
+    );
+    let command = stdout
+        .lines()
+        .find(|l| l.contains("typst compile"))
+        .unwrap_or_else(|| panic!("no typst command: {stdout}"));
+    assert!(
+        command.starts_with(&format!("cd {} && ", out.display()))
+            && command.contains("--package-path packages --font-path fonts ")
+            && command.ends_with(" plate.typ"),
+        "{command}"
+    );
+    assert!(export().status.success(), "a second export was refused");
+
+    let taken = dir.path().join("taken");
+    std::fs::create_dir(&taken).expect("mkdir");
+    std::fs::write(taken.join("plate.typ"), "mine").expect("write");
+    let refused = run(&[
+        "workspace",
+        bundle.to_str().unwrap(),
+        "--standalone",
+        "-o",
+        taken.to_str().unwrap(),
+    ]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(
+        std::fs::read_to_string(taken.join("plate.typ")).unwrap(),
+        "mine"
+    );
+}
+
 /// file. The load's warning prints with the others ahead of that error, and
 /// `workspace`, which compiles nothing, prints it too.
 #[test]

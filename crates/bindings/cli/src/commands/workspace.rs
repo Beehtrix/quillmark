@@ -2,7 +2,7 @@ use crate::commands::{lies_within, load_quill, read_document, read_fonts, render
 use crate::errors::{CliError, Result};
 use crate::output::write_file;
 use clap::Parser;
-use quillmark::typst_workspace::{FONTS_DIR, HELPER_DIR, PACKAGES_DIR, workspace};
+use quillmark::typst_workspace::{FONTS_DIR, HELPER_DIR, PACKAGES_DIR, standalone, workspace};
 use quillmark::{CalendarDate, FontLibrary, Severity};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,10 @@ pub struct WorkspaceArgs {
     #[arg(long)]
     quiet: bool,
 
+    /// Also write the quill's files, so the directory compiles without the quill
+    #[arg(long)]
+    standalone: bool,
+
     /// A font file (.ttf, .otf, .ttc, .otc) for the host font library; repeat
     /// for more
     #[arg(long = "font", value_name = "FONT_FILE")]
@@ -36,9 +40,9 @@ pub struct WorkspaceArgs {
 }
 
 pub fn execute(args: WorkspaceArgs) -> Result<()> {
-    if args.quill.is_file() {
+    if args.quill.is_file() && !args.standalone {
         return Err(CliError::InvalidArgument(format!(
-            "{} is a file; workspace needs the quill's directory, which Typst reads as its root",
+            "{} is a file; workspace needs the quill's directory, which Typst reads as its root, or --standalone",
             args.quill.display()
         )));
     }
@@ -53,8 +57,22 @@ pub fn execute(args: WorkspaceArgs) -> Result<()> {
     let today = render_date(args.today);
     let json_data = quill.compile_checked(&document, today)?;
     let library = FontLibrary::new(read_fonts(&args.fonts)?)?;
-    let workspace = workspace(&quill, &json_data, &library)?;
+    let workspace = if args.standalone {
+        standalone(&quill, &json_data, &library)?
+    } else {
+        workspace(&quill, &json_data, &library)?
+    };
 
+    if args.standalone && !args.output.join(PACKAGES_DIR).join(HELPER_DIR).is_dir() {
+        let occupied = fs::read_dir(&args.output).is_ok_and(|mut entries| entries.next().is_some());
+        if occupied {
+            return Err(CliError::InvalidArgument(format!(
+                "Workspace directory {} holds files no earlier export wrote, which --standalone \
+                 could overwrite; name an empty or new directory",
+                args.output.display()
+            )));
+        }
+    }
     clear_previous_export(&args.output)?;
     for (path, contents) in &workspace.files {
         write_file(&args.output.join(path), contents, false)?;
@@ -72,20 +90,31 @@ pub fn execute(args: WorkspaceArgs) -> Result<()> {
             .collect();
         crate::errors::print_warnings(&warnings);
         println!("Workspace written to: {}", args.output.display());
-        let plate = args.quill.join(&workspace.plate_file);
-        let pdf_name = Path::new(&workspace.plate_file).with_extension("pdf");
-        let pdf = args.output.join(pdf_name.file_name().unwrap_or_default());
-        println!(
-            "typst watch --root {quill} --package-path {packages} --font-path {fonts} \
-             --ignore-system-fonts --ignore-embedded-fonts --creation-timestamp={timestamp} \
-             {plate} {pdf}",
-            quill = shell_word(&args.quill),
-            packages = shell_word(&args.output.join(PACKAGES_DIR)),
-            fonts = shell_word(&args.output.join(FONTS_DIR)),
-            timestamp = creation_timestamp(today),
-            plate = shell_word(&plate),
-            pdf = shell_word(&pdf),
+        let flags = format!(
+            "--ignore-system-fonts --ignore-embedded-fonts --creation-timestamp={}",
+            creation_timestamp(today)
         );
+        if args.standalone {
+            println!(
+                "cd {out} && typst compile --package-path {PACKAGES_DIR} --font-path {FONTS_DIR} \
+                 {flags} {plate}",
+                out = shell_word(&args.output),
+                plate = shell_word(Path::new(&workspace.plate_file)),
+            );
+        } else {
+            let plate = args.quill.join(&workspace.plate_file);
+            let pdf_name = Path::new(&workspace.plate_file).with_extension("pdf");
+            let pdf = args.output.join(pdf_name.file_name().unwrap_or_default());
+            println!(
+                "typst watch --root {quill} --package-path {packages} --font-path {fonts} \
+                 {flags} {plate} {pdf}",
+                quill = shell_word(&args.quill),
+                packages = shell_word(&args.output.join(PACKAGES_DIR)),
+                fonts = shell_word(&args.output.join(FONTS_DIR)),
+                plate = shell_word(&plate),
+                pdf = shell_word(&pdf),
+            );
+        }
     }
     Ok(())
 }
