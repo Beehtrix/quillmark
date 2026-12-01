@@ -28,6 +28,69 @@ fn a_list_starts_at_its_first_items_number_and_one_out_of_sequence_is_printed() 
 }
 
 #[test]
+fn sibling_nested_lists_each_start_at_their_own_number() {
+    let w = render(&format!(
+        "{PAGE}1. one\n  1. a\n  + b\n+ two\n  3. c\n  + d\n+ three\n  1. e\n"
+    ));
+    let numbering = w.xml("word/numbering.xml");
+    let numbering = roxmltree::Document::parse(&numbering).expect("well-formed");
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let val = |n: roxmltree::Node, tag: &str| {
+        n.descendants()
+            .find(|d| d.has_tag_name(tag))
+            .and_then(|d| d.attributes().find(|a| a.name() == "val"))
+            .map(|a| a.value().to_string())
+    };
+    let start = |text: &str| {
+        let par = document
+            .descendants()
+            .filter(|p| p.has_tag_name("p"))
+            .find(|p| {
+                p.descendants()
+                    .filter(|t| t.has_tag_name("t"))
+                    .filter_map(|t| t.text())
+                    .collect::<String>()
+                    == text
+            })
+            .unwrap_or_else(|| panic!("no paragraph {text:?}"));
+        let num = val(par, "numId").expect("numbered");
+        let level = val(par, "ilvl").expect("a level");
+        let abstract_id = numbering
+            .descendants()
+            .find(|n| n.has_tag_name("num") && val_attr(*n, "numId") == Some(num.clone()))
+            .and_then(|n| val(n, "abstractNumId"))
+            .expect("a num");
+        let lvl = numbering
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("abstractNum")
+                    && val_attr(*n, "abstractNumId") == Some(abstract_id.clone())
+            })
+            .and_then(|a| {
+                a.children()
+                    .find(|l| l.has_tag_name("lvl") && val_attr(*l, "ilvl") == Some(level.clone()))
+            })
+            .expect("a level definition");
+        (num, val(lvl, "start"))
+    };
+    let (a, b, c, d, e) = (start("a"), start("b"), start("c"), start("d"), start("e"));
+    assert_eq!(a.1.as_deref(), Some("1"));
+    assert_eq!(c.1.as_deref(), Some("3"));
+    assert_eq!(e.1.as_deref(), Some("1"));
+    assert_eq!(a.0, b.0);
+    assert_eq!(c.0, d.0);
+    assert_ne!(a.0, c.0);
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+fn val_attr(n: roxmltree::Node, name: &str) -> Option<String> {
+    n.attributes()
+        .find(|a| a.name() == name)
+        .map(|a| a.value().to_string())
+}
+
+#[test]
 fn a_list_number_word_cannot_count_is_printed_and_reported() {
     let w = render(&format!(
         "{PAGE}#enum(numbering: \"*\", [First], [Second])\n"

@@ -34,9 +34,9 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
 
-  # The docs site build: `requirements.in`, compiled with hashes.
-  - package-ecosystem: pip
-    directory: /docs
+  # The docs site build: the Starlight site deployed to quillmark.dev.
+  - package-ecosystem: npm
+    directory: /web
     schedule:
       interval: weekly
     cooldown:
