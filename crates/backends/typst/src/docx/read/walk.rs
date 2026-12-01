@@ -691,8 +691,6 @@ impl Reader<'_> {
         self.push(Key::Elem(loc), Some(node), false);
     }
 
-    /// Whether the walk is directly in a list, through any blocks, as a
-    /// numbered bibliography's untagged grid leaves its cells.
     /// Whether the walk is directly in a box and inside the frame it lays
     /// its content out in, where a paragraph is lines of the paragraph
     /// around the box. A paragraph the box leads starts at the box's own
@@ -703,6 +701,8 @@ impl Reader<'_> {
             .is_some_and(|&d| self.depth > d)
     }
 
+    /// Whether the walk is directly in a list, through any blocks, as a
+    /// numbered bibliography's untagged grid leaves its cells.
     fn in_list(&self) -> bool {
         self.stack
             .iter()
