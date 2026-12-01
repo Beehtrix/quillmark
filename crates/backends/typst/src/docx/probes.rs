@@ -33,13 +33,18 @@ const PRELUDE: &str = r#"{
     pagebreak: it => { it; h(hint: "break", weak: it.weak, to: it.to) },
     linebreak: it => { h(hint: "br"); it },
     newline: it => linebreak(),
-    align: it => { h(hint: "align", edge: "open", a: it.alignment); it; h(hint: "align", edge: "close") },
+    align: it => {
+      context h(hint: "align", edge: "open", a: it.alignment, dir: text.dir, lang: text.lang)
+      it
+      h(hint: "align", edge: "close")
+    },
     columns: it => { h(hint: "columns", edge: "open", count: it.count, gutter: it.gutter); it; h(hint: "columns", edge: "close") },
     block: it => {
       context h(hint: "block", edge: "open", a: align.alignment, size: text.size,
         sticky: it.at("sticky", default: false), breakable: it.at("breakable", default: true),
         above: it.at("above", default: auto), below: it.at("below", default: auto),
-        leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge)
+        leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
+        dir: text.dir, lang: text.lang)
       it
       h(hint: "block", edge: "close")
     },
@@ -47,7 +52,8 @@ const PRELUDE: &str = r#"{
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,
-        leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge)
+        leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
+        dir: text.dir, lang: text.lang)
       it
     },
     page: context {

@@ -58,6 +58,7 @@ pub struct Par {
     pub text: String,
     pub style: Option<String>,
     pub jc: Option<String>,
+    pub bidi: bool,
     pub ind_left: Option<i64>,
     pub ind_first: Option<i64>,
     pub page_break_before: bool,
@@ -86,6 +87,7 @@ pub struct TextRun {
     /// In half-points.
     pub size: Option<i64>,
     pub vert: Option<String>,
+    pub rtl: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -439,6 +441,7 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
                     no_proof: has("noProof"),
                     size: val("sz").and_then(|v| v.parse().ok()),
                     vert: val("vertAlign").map(str::to_string),
+                    rtl: has("rtl"),
                 })
             })
             .collect();
@@ -450,6 +453,7 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
             text,
             style: attr("pStyle", "val").map(str::to_string),
             jc: attr("jc", "val").map(str::to_string),
+            bidi: prop("bidi").is_some(),
             ind_left: int("ind", "left"),
             ind_first: int("ind", "firstLine"),
             page_break_before,

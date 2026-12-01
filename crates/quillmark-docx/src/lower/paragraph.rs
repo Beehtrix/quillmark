@@ -241,7 +241,8 @@ impl<'a> Lower<'a> {
             (HAlign::Start, true) => Some(Align::Both),
             (HAlign::Start, false) => None,
         };
-        if align == HAlign::Start && ctx.list.is_none() {
+        props.bidi = first.rtl;
+        if align == HAlign::Start && ctx.list.is_none() && !first.rtl {
             let (field_first, hanging, edge) = match kind {
                 NodeKind::Par {
                     first_line,
@@ -486,9 +487,10 @@ impl<'a> Lower<'a> {
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
         for (li, line) in lines.iter().enumerate() {
-            // Where the last text run that is not raised ends, its size, and
-            // whether whitespace ends it.
-            let mut prev: Option<(f64, f64, bool)> = None;
+            // Where the last text run that is not raised starts and ends,
+            // its size, whether whitespace ends it, and whether it reads
+            // right to left.
+            let mut prev: Option<(f64, f64, f64, bool, bool)> = None;
             let texts: Vec<ItemRef> = line.items.clone();
             let main = texts
                 .iter()
@@ -522,15 +524,21 @@ impl<'a> Lower<'a> {
                         let mut gap = None;
                         if !raised && !fill && !page && !tabbed {
                             prev = Some((
+                                t.origin[0],
                                 t.origin[0] + t.width,
                                 t.size,
                                 t.text.ends_with(char::is_whitespace),
+                                t.rtl,
                             ));
-                            if let Some((end, size, spaced)) = before {
+                            if let Some((start, end, size, spaced, rtl)) = before {
                                 let em = size.max(t.size);
                                 let spaced = spaced || t.text.starts_with(char::is_whitespace);
-                                let wide = t.origin[0] - end;
-                                gap = if wide >= GAP_EMS.1 * em {
+                                let wide = match (rtl, t.rtl) {
+                                    (false, false) => t.origin[0] - end,
+                                    (true, true) => start - t.origin[0] - t.width,
+                                    _ => 0.0,
+                                };
+                                gap = if wide >= GAP_EMS.1 * em && !line.rtl && !rtl {
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
@@ -748,6 +756,7 @@ impl<'a> Lower<'a> {
             },
             no_proof: has(|k| matches!(k, NodeKind::RawLine)),
             lang: t.lang.clone().filter(|l| Some(l) != self.language.as_ref()),
+            rtl: t.rtl,
             spacing: t
                 .tracking
                 .map(|pt| (pt * 20.0).round() as crate::model::Twips)

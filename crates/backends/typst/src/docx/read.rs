@@ -28,8 +28,8 @@ use typst::World;
 use typst::foundations::{Content, Dict, Packed, Smart, StyleChain, Value};
 use typst::introspection::{Location, Tag};
 use typst::layout::{
-    Abs, Alignment, Frame, FrameItem, GroupItem, HAlignment, Length, Point, Sides as TSides, Size,
-    Transform,
+    Abs, Alignment, Dir, Frame, FrameItem, GroupItem, HAlignment, Length, Point, Sides as TSides,
+    Size, Transform,
 };
 use typst::layout::{GridCell, GridElem, HideElem, PlaceElem, Sizing, VAlignment};
 use typst::math::EquationElem;
@@ -40,7 +40,8 @@ use typst::model::{
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
 use typst::text::{
-    HighlightElem, RawElem, RawLine, StandardAxes, StrikeElem, SubElem, SuperElem, UnderlineElem,
+    HighlightElem, Lang, RawElem, RawLine, StandardAxes, StrikeElem, SubElem, SuperElem,
+    UnderlineElem,
 };
 use typst::visualize::{ExchangeFormat, ImageKind, Paint, RasterFormat};
 use typst_layout::{PagedDocument, PagedIntrospector};
@@ -654,7 +655,7 @@ impl Reader<'_> {
                     let origin = pos.transform(ts);
                     let run = ItemKind::Text(TextRun {
                         origin: [origin.x.to_pt(), origin.y.to_pt()],
-                        text: text.text.to_string(),
+                        text: text.text.as_str().replace(EMBEDDINGS, ""),
                         font,
                         size,
                         fill: rgb(&text.fill),
@@ -666,6 +667,7 @@ impl Reader<'_> {
                             Some(region) => format!("{}-{}", text.lang.as_str(), region.as_str()),
                             None => text.lang.as_str().to_string(),
                         }),
+                        rtl: shaped_rtl(text),
                     });
                     match self.toc_page() {
                         Some(page) => self.ink_under(page, run),
@@ -1069,6 +1071,10 @@ impl Reader<'_> {
         };
         let size = length(&get("size"), 0.0).unwrap_or(11.0);
         let close = matches!(get("edge"), Value::Str(s) if s.as_str() == "close");
+        let rtl = match get("dir").cast::<Dir>() {
+            Ok(d) => d == Dir::RTL,
+            Err(_) => matches!(get("lang"), Value::Str(l) if lang_rtl(l.as_str())),
+        };
         match hint.as_str() {
             "page" => {
                 self.probe = Some(d.clone());
@@ -1144,12 +1150,13 @@ impl Reader<'_> {
             }
             "par" => {
                 let style = ParStyle {
-                    align: halign(&get("a")),
+                    align: halign(&get("a"), rtl),
                     size,
                     leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                     spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
                     top_edge: 0.0,
                     bottom_edge: 0.0,
+                    rtl,
                 };
                 let par = self.stack.iter().rev().find_map(|o| {
                     o.node
@@ -1196,17 +1203,18 @@ impl Reader<'_> {
                             above: length(&get("above"), size).unwrap_or(spacing),
                             below: length(&get("below"), size).unwrap_or(spacing),
                             style: ParStyle {
-                                align: halign(&get("a")),
+                                align: halign(&get("a"), rtl),
                                 size,
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
                                 top_edge: 0.0,
                                 bottom_edge: 0.0,
+                                rtl,
                             },
                         }
                     }
                     "align" => NodeKind::Align {
-                        h: halign(&get("a")),
+                        h: halign(&get("a"), rtl),
                     },
                     "columns" => NodeKind::Columns {
                         count: match get("count") {
@@ -1531,10 +1539,14 @@ fn transformed(pos: Point, lo: Point, hi: Point, ts: Transform) -> Rect {
     r
 }
 
-fn halign(v: &Value) -> HAlign {
+/// The alignment `v` names, as start or end of text running right to left
+/// when `rtl`.
+fn halign(v: &Value, rtl: bool) -> HAlign {
     match v.clone().cast::<Alignment>().ok().and_then(Alignment::x) {
         Some(HAlignment::Center) => HAlign::Center,
-        Some(HAlignment::Right | HAlignment::End) => HAlign::End,
+        Some(HAlignment::End) => HAlign::End,
+        Some(HAlignment::Right) if !rtl => HAlign::End,
+        Some(HAlignment::Left) if rtl => HAlign::End,
         _ => HAlign::Start,
     }
 }
@@ -1857,6 +1869,7 @@ fn form_lines(doc: &mut LayoutDoc) {
                             x1: t.origin[0] + t.width,
                             items: Vec::new(),
                             end: LineEnd::Last,
+                            rtl: false,
                         });
                         mains.push((t.size, !raised));
                     }
@@ -1890,6 +1903,7 @@ fn form_lines(doc: &mut LayoutDoc) {
                                 x1: rect.x1,
                                 items: vec![r],
                                 end: LineEnd::Last,
+                                rtl: false,
                             });
                             mains.push((0.0, true));
                         }
@@ -1906,24 +1920,10 @@ fn form_lines(doc: &mut LayoutDoc) {
                 _ => {}
             }
         }
+        let rtl = base_rtl(doc, id);
         for l in &mut lines {
-            // A mark keeps its place after the ink it follows in reading
-            // order, so a footnote's reference stays where it is printed.
-            let mut at = f64::MIN;
-            let mut keyed: Vec<(f64, ItemRef)> = l
-                .items
-                .iter()
-                .map(|r| {
-                    match &doc.item(*r).kind {
-                        ItemKind::Text(t) => at = t.origin[0],
-                        ItemKind::Raster { rect, .. } => at = rect.x0,
-                        _ => {}
-                    }
-                    (at, *r)
-                })
-                .collect();
-            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
-            l.items = keyed.into_iter().map(|(_, r)| r).collect();
+            l.rtl = rtl;
+            logical_order(doc, l);
             if l.end == LineEnd::Soft {
                 let last = l.items.iter().rev().find_map(|r| match &doc.item(*r).kind {
                     ItemKind::Text(t) => Some(t.text.as_str()),
@@ -1940,6 +1940,162 @@ fn form_lines(doc: &mut LayoutDoc) {
             }
         }
         doc.nodes[id].lines = lines;
+    }
+}
+
+/// The embedding marks the engine adds around text set in the other
+/// direction. A Word run carries its direction itself.
+const EMBEDDINGS: [char; 3] = ['\u{202A}', '\u{202B}', '\u{202C}'];
+
+/// Whether the engine shaped `text` right to left: its glyphs run back
+/// through the text, or its one glyph is a right-to-left letter.
+fn shaped_rtl(text: &typst::text::TextItem) -> bool {
+    match (text.glyphs.first(), text.glyphs.last()) {
+        (Some(a), Some(b)) if text.glyphs.len() > 1 => a.range.start > b.range.start,
+        _ => text.text.chars().any(|c| {
+            matches!(c as u32,
+                0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC | 0x10800..=0x10FFF
+                    | 0x1E800..=0x1EFFF)
+        }),
+    }
+}
+
+fn lang_rtl(lang: &str) -> bool {
+    let tag = lang.split('-').next().unwrap_or(lang);
+    tag.parse::<Lang>().is_ok_and(|l| l.dir() == Dir::RTL)
+}
+
+/// The base direction of node `id`'s lines: what the par probe resolved, or
+/// for text no paragraph holds, the language of its first text.
+fn base_rtl(doc: &LayoutDoc, id: NodeId) -> bool {
+    if let NodeKind::Par { style: Some(s), .. } = &doc.nodes[id].kind {
+        return s.rtl;
+    }
+    let mut items = Vec::new();
+    inline_items(doc, id, &mut items);
+    items.iter().find_map(|r| match &doc.item(*r).kind {
+        ItemKind::Text(t) => Some(t.lang.as_deref().is_some_and(lang_rtl)),
+        _ => None,
+    }) == Some(true)
+}
+
+/// A text's direction as the bidi algorithm classes it, at the grain of a
+/// whole text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Class {
+    R,
+    L,
+    Number,
+    Neutral,
+}
+
+fn class(t: &TextRun) -> Class {
+    if t.rtl {
+        Class::R
+    } else if t.text.chars().any(char::is_alphabetic) {
+        Class::L
+    } else if t.text.chars().any(char::is_numeric) {
+        Class::Number
+    } else {
+        Class::Neutral
+    }
+}
+
+/// Puts `line`'s items in logical order and marks each text that reads right
+/// to left. A line with no right-to-left text is ordered by x, a mark after
+/// the ink it follows in reading order. Otherwise the engine's order is
+/// logical, except the pieces one right-to-left run's font fallback splits it
+/// into, which it sets left to right and which abut; those are turned back.
+/// A neutral at the end of such a run belongs to it when the text past it
+/// reads right to left, or the line does, and a number reads as the strong
+/// text before it, as the bidi algorithm resolves them.
+fn logical_order(doc: &mut LayoutDoc, line: &mut Line) {
+    let mut pieces: Vec<Option<(f64, f64, Class)>> = line
+        .items
+        .iter()
+        .map(|r| match &doc.item(*r).kind {
+            ItemKind::Text(t) => Some((t.origin[0], t.origin[0] + t.width, class(t))),
+            _ => None,
+        })
+        .collect();
+    if !pieces.iter().flatten().any(|p| p.2 == Class::R) {
+        let mut at = f64::MIN;
+        let mut keyed: Vec<(f64, ItemRef)> = line
+            .items
+            .iter()
+            .map(|r| {
+                match &doc.item(*r).kind {
+                    ItemKind::Text(t) => at = t.origin[0],
+                    ItemKind::Raster { rect, .. } => at = rect.x0,
+                    _ => {}
+                }
+                (at, *r)
+            })
+            .collect();
+        keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+        line.items = keyed.into_iter().map(|(_, r)| r).collect();
+        return;
+    }
+    let base = if line.rtl { Class::R } else { Class::L };
+    let strong = |c: &Option<(f64, f64, Class)>| match c {
+        Some((_, _, c @ (Class::R | Class::L))) => Some(*c),
+        _ => None,
+    };
+    let before = |pieces: &[Option<(f64, f64, Class)>], k: usize| {
+        pieces[..k].iter().rev().find_map(strong).unwrap_or(base)
+    };
+    let after = |pieces: &[Option<(f64, f64, Class)>], k: usize| {
+        pieces[k..].iter().find_map(strong).unwrap_or(base)
+    };
+    let mut i = 0;
+    while i < pieces.len() {
+        let Some((_, mut end, Class::R | Class::Neutral)) = pieces[i] else {
+            i += 1;
+            continue;
+        };
+        let mut j = i + 1;
+        while let Some(Some((x0, x1, Class::R | Class::Neutral))) = pieces.get(j) {
+            if (x0 - end).abs() > 0.01 {
+                break;
+            }
+            end = *x1;
+            j += 1;
+        }
+        let neutral = |p: &Option<(f64, f64, Class)>| matches!(p, Some((_, _, Class::Neutral)));
+        let (mut a, mut b) = (i, j);
+        if !line.rtl && after(&pieces, j) != Class::R {
+            while a < b && neutral(&pieces[a]) {
+                a += 1;
+            }
+        }
+        if !line.rtl && before(&pieces, i) != Class::R {
+            while b > a && neutral(&pieces[b - 1]) {
+                b -= 1;
+            }
+        }
+        if pieces[a..b]
+            .iter()
+            .any(|p| matches!(p, Some((_, _, Class::R))))
+        {
+            line.items[a..b].reverse();
+            pieces[a..b].reverse();
+        }
+        i = j;
+    }
+    for (k, r) in line.items.iter().enumerate() {
+        let rtl = match pieces[k] {
+            Some((_, _, Class::R)) => true,
+            Some((_, _, Class::L)) => false,
+            Some((_, _, Class::Number)) => before(&pieces, k) == Class::R,
+            Some((_, _, Class::Neutral)) => match (before(&pieces, k), after(&pieces, k + 1)) {
+                (x, y) if x == y => x == Class::R,
+                _ => line.rtl,
+            },
+            None => continue,
+        };
+        if let ItemKind::Text(t) = &mut doc.pages[r.page as usize].items[r.index as usize].kind {
+            t.rtl = rtl;
+        }
     }
 }
 
@@ -2234,4 +2390,105 @@ fn cell_style(
         side(&stroke.left),
     ];
     (fill, inset, borders)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line of `(text, x0, x1, shaped right to left)` pieces in the
+    /// engine's order, put in logical order: each text, and whether it reads
+    /// right to left.
+    fn ordered(rtl: bool, pieces: &[(&str, f64, f64, bool)]) -> Vec<(String, bool)> {
+        let mut doc = LayoutDoc::default();
+        doc.pages.push(Page {
+            size: [612.0, 792.0],
+            setup: ASSUMED_SETUP,
+            number: 1,
+            number_text: None,
+            items: Vec::new(),
+        });
+        let mut line = Line {
+            page: 0,
+            baseline: 100.0,
+            x0: 0.0,
+            x1: 0.0,
+            items: Vec::new(),
+            end: LineEnd::Last,
+            rtl,
+        };
+        for (i, &(text, x0, x1, rtl)) in pieces.iter().enumerate() {
+            doc.pages[0].items.push(Item {
+                node: 0,
+                kind: ItemKind::Text(TextRun {
+                    origin: [x0, 100.0],
+                    text: text.into(),
+                    font: 0,
+                    size: 11.0,
+                    fill: Rgb(0, 0, 0),
+                    width: x1 - x0,
+                    natural: x1 - x0,
+                    tracking: None,
+                    justified: false,
+                    lang: None,
+                    rtl,
+                }),
+            });
+            line.items.push(ItemRef {
+                page: 0,
+                index: i as u32,
+            });
+        }
+        logical_order(&mut doc, &mut line);
+        line.items
+            .iter()
+            .map(|r| match &doc.item(*r).kind {
+                ItemKind::Text(t) => (t.text.clone(), t.rtl),
+                _ => unreachable!(),
+            })
+            .collect()
+    }
+
+    fn texts(line: &[(String, bool)]) -> Vec<&str> {
+        line.iter().map(|(t, _)| t.as_str()).collect()
+    }
+
+    #[test]
+    fn a_right_to_left_runs_font_pieces_are_turned_back_with_the_neutrals_inside_it() {
+        let line = ordered(
+            false,
+            &[
+                ("Arabic: ", 70.0, 106.0, false),
+                ("بالعالم", 106.0, 135.0, true),
+                (" ", 135.0, 138.0, false),
+                ("مرحبا", 138.0, 163.0, true),
+            ],
+        );
+        assert_eq!(texts(&line), ["Arabic: ", "مرحبا", " ", "بالعالم"]);
+        assert!(
+            line[2].1,
+            "a space between two Arabic words reads right to left"
+        );
+
+        let line = ordered(
+            false,
+            &[("כנס", 266.0, 282.0, true), (".", 282.0, 285.0, false)],
+        );
+        assert_eq!(texts(&line), ["כנס", "."]);
+        assert!(
+            !line[1].1,
+            "a full stop ending a left-to-right line reads left to right"
+        );
+
+        let line = ordered(
+            true,
+            &[
+                ("Word", 334.0, 361.0, false),
+                (".", 261.0, 264.0, false),
+                ("اليوم", 264.0, 286.0, true),
+                (" ", 286.0, 289.0, false),
+            ],
+        );
+        assert_eq!(texts(&line), ["Word", " ", "اليوم", "."]);
+    }
 }

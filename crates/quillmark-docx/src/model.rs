@@ -240,6 +240,8 @@ pub struct ParProps {
     pub outline_level: Option<u8>,
     /// Properties of the paragraph mark.
     pub mark: Option<RunProps>,
+    /// The paragraph's base direction is right to left.
+    pub bidi: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -376,6 +378,9 @@ pub struct RunProps {
     pub shade: Option<String>,
     pub vert: Option<VertAlign>,
     pub lang: Option<String>,
+    /// Right-to-left text, formatted with the complex-script bold, italic
+    /// and language.
+    pub rtl: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

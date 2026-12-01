@@ -376,6 +376,7 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         x.close("w:numPr");
     }
     write_tabs(x, &p.tabs);
+    on_off(x, "w:bidi", p.bidi);
     if let Some(s) = &p.spacing {
         write_spacing(x, s);
     }
@@ -494,8 +495,11 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         Some(false) => x.val(tag, "0"),
         None => {}
     };
+    let cs = |v: Option<bool>| v.filter(|_| r.rtl);
     flag(x, "w:b", r.bold);
+    flag(x, "w:bCs", cs(r.bold));
     flag(x, "w:i", r.italic);
+    flag(x, "w:iCs", cs(r.italic));
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
     if let Some(c) = &r.color {
@@ -528,8 +532,11 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         Some(VertAlign::Subscript) => x.val("w:vertAlign", "subscript"),
         None => {}
     }
-    if let Some(l) = &r.lang {
-        x.val("w:lang", l);
+    on_off(x, "w:rtl", r.rtl);
+    match (&r.lang, r.rtl) {
+        (Some(l), true) => x.empty("w:lang", &[("w:bidi", l)]),
+        (Some(l), false) => x.val("w:lang", l),
+        _ => {}
     }
     x.close("w:rPr");
 }
