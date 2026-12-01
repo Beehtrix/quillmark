@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.142.2 - 2026-12-01
+
+- ci(release): npm and PyPI wait on both test jobs too
+- ci(release): publish the crates only after the WASM and wheel tests pass
+- ci(release): build musllinux and Intel macOS wheels, and test every shipped wheel before PyPI
+- docs: correct claims the code contradicts, and fix the site's 404, old guide URLs and llms.txt (#2584)
+- docs(site): cut the home page to the hero, demo and quill
+- fix(docx): give a nested list its own numbering when it counts otherwise than an earlier sibling
+- chore: give quillmark-content a readme and docs link, and list Python 3.14
+- ci(dependabot): watch the Starlight site's npm tree in place of the empty /docs pip entry
+- docs: name Noto Sans Math in NOTICE beside Roboto
+- fix(wasm): latch a trap in any session member and in a build's engine construction
+- docs(site): lead the hero with Data in. Pages out.
+- fix(core): name formats by their ids in the unsupported-format refusal
+- docs: list TeX Gyre Cursor among Word font mappings and sort docx codes
+- docs: name docx where render options ignore or read it
+- docs(cli): name docx in the --ppi and --title help
+- fix(docx): start a Word list at its first item's number
+- fix(docx): print a list's numbers when Word cannot count its pattern
+- fix(docx): give each role and list style an id and name of its own
+- fix(docx): drop vbscript:, data: and file: links as the Typst backend does
+- perf(docx): index a table's cells by row and column once before lowering its rows
+- fix(docx): keep footnote references in the main story
+- fix(docx): write a tab in text as a tab, not a character in w:t
+- fix(docx): lower an empty layout, a level-0 label and a NaN baseline without panicking
+- fix(docx): write no table for a table or grid with no cells
+- fix(docx): write a negative side page margin as zero
+- fix(docx): hang a footnote number set left of its text
+- docs: list Word among the output formats in the READMEs
+- Turn the birdorbs hummingbird to face right
+- docs: tidy launch-facing pages and use a fictional address in a test (#2578)
+
 ## v0.142.1 - 2026-11-30
 
 In WASM, a build that traps (`runtime::backend_trapped`) stays trapped: every later `render`, `open` or `fontFaces` on it, and every `update`, `render` or `paint` of a session over it, rejects with the same trap without running, from any `Engine`. A host that calls the engine from more than one place no longer compiles on a broken build because another caller caught the trap. quillmark.dev is rebuilt on Starlight, cut to twenty pages, with a Why Quillmark page, the JavaScript package pages, and the new Quillmark mark.
