@@ -29,9 +29,9 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Block, Blocks, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info, Inline,
-    Line, Media, NumFormat, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run,
-    RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, Toc,
-    Twips, VertAlign, Wrap,
+    Line, Media, NumRef, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run, RunContent,
+    RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, Toc, Twips, VertAlign,
+    Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -133,10 +133,12 @@ impl<'a> Lower<'a> {
             toc_levels: BTreeSet::new(),
             toc_prefixed: false,
             label_prefix: None,
+            enum_path: Vec::new(),
+            carry: None,
+            opening: None,
             footer_floats: Vec::new(),
             skip: HashSet::new(),
             schemes: Vec::new(),
-            nested_levels: HashMap::new(),
             counters: HashMap::new(),
             extra_styles: Vec::new(),
             roles: BTreeMap::new(),
@@ -214,17 +216,19 @@ struct Lower<'a> {
     /// An entry of the table of contents being lowered prints a page number
     /// that is no plain numeral.
     toc_prefixed: bool,
-    /// A printed list number the next paragraph opens with.
-    label_prefix: Option<String>,
+    /// A printed list number the next paragraph opens with, and its label.
+    label_prefix: Option<(String, NodeId)>,
+    /// The item number of each enclosing numbered list, outermost first.
+    enum_path: Vec<u64>,
+    /// The numbering of an item whose body opens with a nested list, which
+    /// that list's first paragraph carries.
+    carry: Option<NumRef>,
+    opening: Option<lists::Opening>,
     /// Bottom floats of the first page, which its footer holds and reserves.
     footer_floats: Vec<NodeId>,
     /// Ink a paragraph leaves out: the label a live number replaces.
     skip: HashSet<ItemRef>,
     schemes: Vec<Scheme>,
-    /// The levels of each abstract numbering a nested list has defined. Word
-    /// restarts a level from its one definition after each parent item, so a
-    /// later sibling list that counts otherwise takes a numbering of its own.
-    nested_levels: HashMap<(usize, u8), (NumFormat, String, u32)>,
     /// Per `w:num`, the count Word reaches at each level.
     counters: HashMap<u32, [u64; 9]>,
     /// The level styles of each scheme.
