@@ -87,7 +87,7 @@
 			aria-label="The document's data, as Quillmark Markdown"
 		></textarea>
 		<p class="status" class:refused={refusal !== ''} role="status">
-			{refusal || 'Rendered in your browser by the same engine that runs in Rust and Python.'}
+			{refusal || 'Rendered in your browser by the engine that runs in Rust and Python.'}
 		</p>
 	</section>
 	<section class="side page" aria-label="The rendered page">
