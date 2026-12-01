@@ -63,6 +63,18 @@ one #box[two three] \ four
 }
 
 #[test]
+fn a_link_to_a_figure_a_show_rule_makes_keeps_the_probes() {
+    let plate = r#"#set page(width: 300pt, height: 300pt, margin: 30pt)
+#outline(target: figure.where(kind: table))
+#show table: it => figure(it, caption: [Cap])
+#table(columns: 2, [a], [b])
+"#;
+    let quill = common::quill_with_plate(&common::yaml(""), plate);
+    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
+    assert_eq!(check.plain_hashes, check.probed_hashes);
+}
+
+#[test]
 fn a_space_before_a_line_break_collapses_as_it_does_without_the_probes() {
     let plate = r#"#set page(width: 300pt, height: 200pt, margin: 20pt)
 #set text(font: "TeX Gyre Termes")
