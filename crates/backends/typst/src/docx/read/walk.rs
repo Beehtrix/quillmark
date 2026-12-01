@@ -244,6 +244,7 @@ impl Reader<'_> {
     }
 
     pub(super) fn walk(&mut self, frame: &Frame, ts: Transform) {
+        self.depth += 1;
         let items = frame.items().as_slice();
         for (i, (pos, item)) in items.iter().enumerate() {
             match item {
@@ -476,6 +477,7 @@ impl Reader<'_> {
                 _ => {}
             }
         }
+        self.depth -= 1;
     }
 
     /// Walks a fragment of the element at `loc` that Typst laid out apart
@@ -666,6 +668,9 @@ impl Reader<'_> {
         let Some(kind) = list.or_else(|| node_kind(elem)) else {
             return;
         };
+        if kind.forms_paragraph() && self.in_box() {
+            return;
+        }
         if self.top().is_none() {
             self.push(Key::Elem(loc), None, false);
             return;
@@ -684,6 +689,16 @@ impl Reader<'_> {
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);
+    }
+
+    /// Whether the walk is directly in a box and inside the frame it lays
+    /// its content out in, where a paragraph is lines of the paragraph
+    /// around the box. A paragraph the box leads starts at the box's own
+    /// depth.
+    fn in_box(&self) -> bool {
+        self.top()
+            .and_then(|n| self.boxes.get(&n))
+            .is_some_and(|&d| self.depth > d)
     }
 
     /// Whether the walk is directly in a list, through any blocks, as a

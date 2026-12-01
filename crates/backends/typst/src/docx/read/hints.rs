@@ -39,6 +39,11 @@ impl Reader<'_> {
             }
             "br" => self.ink(ItemKind::Mark(PointHint::Br)),
             "keep" => self.ink(ItemKind::Mark(PointHint::Keep)),
+            "fr" => {
+                if self.top().is_some() && !self.hidden() {
+                    self.tally.count(Code::SpacingFrozen, "", 1);
+                }
+            }
             "font" => {
                 if let (Value::Str(family), Value::Str(alt)) = (get("family"), get("alt")) {
                     self.ink(ItemKind::Mark(PointHint::Font {
@@ -196,6 +201,8 @@ impl Reader<'_> {
                         let node = self.add_node(kind);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
+                        } else if boxed {
+                            self.boxes.insert(node, self.depth);
                         }
                         let painted = !matches!(get("fill"), Value::None)
                             || !matches!(get("stroke"), Value::None | Value::Dict(_));

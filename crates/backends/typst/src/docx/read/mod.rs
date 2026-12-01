@@ -164,6 +164,10 @@ struct Reader<'a> {
     /// The brackets the last element end closed, for the close markers that
     /// trail it to claim.
     cut: Vec<Bracket>,
+    /// How many frames deep the walk is.
+    depth: u32,
+    /// The depth each box opens at.
+    boxes: HashMap<NodeId, u32>,
     tally: Tally,
 }
 
@@ -203,6 +207,8 @@ pub(crate) fn read(
         equations: Vec::new(),
         held: None,
         cut: Vec::new(),
+        depth: 0,
+        boxes: HashMap::new(),
         tally: Tally::default(),
     };
     for (i, page) in document.pages().iter().enumerate() {

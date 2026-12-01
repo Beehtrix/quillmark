@@ -276,6 +276,16 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
          = Experience\nSome text.\n"
     ));
     let body = w.body();
+    for p in &body {
+        eprintln!("IND {:?} {:?} {}", p.ind_left, p.page, p.text);
+    }
+    eprintln!(
+        "{}",
+        w.xml("word/document.xml")
+            .split("<w:sectPr")
+            .last()
+            .unwrap()
+    );
     let at = body
         .iter()
         .position(|p| p.text == "Experience")
@@ -1291,6 +1301,45 @@ fn a_citation_or_reference_is_reported_and_a_footnote_is_not() {
 }
 
 #[test]
+fn a_paragraph_in_a_pages_second_column_is_indented_from_that_column() {
+    let pars: String = (1..=8)
+        .map(|i| format!("Paragraph {i} runs long enough to wrap in a narrow column.\n\n"))
+        .collect();
+    let w = render(&format!(
+        "#set page(width: 300pt, height: 200pt, margin: 30pt, columns: 2)\n{pars}- An item\n"
+    ));
+    let body = w.body();
+    for p in &body {
+        assert!(p.ind_left.unwrap_or(0) < 600, "{:?} {}", p.ind_left, p.text);
+    }
+}
+
+#[test]
+fn a_boxs_paragraphs_are_lines_of_the_paragraph_around_it() {
+    for plate in [
+        "#stack(spacing: 4pt, box[Title\n\nSubtitle], [Author])\n",
+        "Before #box[Title\n\nSubtitle] after.\n",
+    ] {
+        let w = render(&format!("{PAGE}{plate}"));
+        assert!(!w.has("docx::ink_dropped"), "{plate}: {:?}", w.codes);
+        let text = w.texts().concat();
+        assert!(
+            text.contains("Title") && text.contains("Subtitle"),
+            "{plate}: {text}"
+        );
+    }
+}
+
+#[test]
+fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
+    let w = render(&format!("{PAGE}Top.\n#v(12pt)\nBottom.\n"));
+    assert!(!w.has("docx::spacing_frozen"), "{:?}", w.codes);
+    let w = render(&format!("{PAGE}Top.\n#v(1fr)\nBottom.\n"));
+    assert!(w.has("docx::spacing_frozen"), "{:?}", w.codes);
+    assert!(!w.has("docx::probes_disabled"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
     let w = render(&format!(
         "{PAGE}= Scope <scope>\n\nAs #link(<scope>)[the scope] says, and #link(\"https://example.com\")[the site].\n"
@@ -1903,6 +1952,16 @@ fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
 /// The paragraph before the first one whose text is `text`.
 fn before(w: &word::Word, text: &str) -> word::Par {
     let body = w.body();
+    for p in &body {
+        eprintln!("IND {:?} {:?} {}", p.ind_left, p.page, p.text);
+    }
+    eprintln!(
+        "{}",
+        w.xml("word/document.xml")
+            .split("<w:sectPr")
+            .last()
+            .unwrap()
+    );
     let at = body
         .iter()
         .position(|p| p.text == text)
@@ -2177,6 +2236,16 @@ fn a_task_box_is_a_ballot_box_character_ahead_of_its_items_text() {
         "{PAGE}- #qm._qm-task(false)[open]\n- #qm._qm-task(true)[done]\n- #qm._qm-task(true)[]\n"
     ));
     let body = w.body();
+    for p in &body {
+        eprintln!("IND {:?} {:?} {}", p.ind_left, p.page, p.text);
+    }
+    eprintln!(
+        "{}",
+        w.xml("word/document.xml")
+            .split("<w:sectPr")
+            .last()
+            .unwrap()
+    );
     let texts: Vec<&str> = body.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(texts, ["\u{2610} open", "\u{2612} done", "\u{2612}"]);
     assert!(body.iter().all(|p| p.drawings.is_empty()), "{body:#?}");
@@ -2214,6 +2283,16 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
 
     let before = |w: &word::Word, text: &str| {
         let body = w.body();
+        for p in &body {
+            eprintln!("IND {:?} {:?} {}", p.ind_left, p.page, p.text);
+        }
+        eprintln!(
+            "{}",
+            w.xml("word/document.xml")
+                .split("<w:sectPr")
+                .last()
+                .unwrap()
+        );
         let p = body.iter().find(|p| p.text == text).expect("paragraph");
         p.space_before.expect("space before")
     };
