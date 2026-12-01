@@ -34,6 +34,7 @@ const BODY_NS: &[(&str, &str)] = &[
 
 /// The `.docx` package for `doc`.
 pub fn write_docx(doc: &Document) -> Vec<u8> {
+    debug_assert_eq!(doc.validate(), Ok(()));
     let mut ids = 0u32;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     let mut rels_parts = Vec::new();

@@ -4,7 +4,9 @@
 //! which serializes it to a `.docx` package. The model makes the structural
 //! rules of WordprocessingML hold by its types: every section, cell, header,
 //! footer and text box ends in a paragraph, and each property struct is
-//! written in schema order. The bytes are a function of the model alone: the
+//! written in schema order. [`model::Document::validate`] checks the rules
+//! the types do not hold, and [`write_docx`] asserts it in a debug build.
+//! The bytes are a function of the model alone: the
 //! zip carries fixed timestamps and a fixed part order, and every id is
 //! counted in writing order.
 //!
@@ -25,6 +27,7 @@ pub mod link;
 pub mod lower;
 pub mod model;
 pub mod notice;
+pub mod validate;
 mod write;
 
 pub use write::write_docx;

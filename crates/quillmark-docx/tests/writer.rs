@@ -775,3 +775,47 @@ fn a_tab_in_text_is_written_as_a_tab_and_no_text_holds_one() {
         Some("preserve")
     );
 }
+
+#[test]
+fn validate_names_each_reference_a_document_misplaces() {
+    use quillmark_docx::validate::Violation;
+
+    let holding = |content: RunContent| Blocks {
+        blocks: Vec::new(),
+        last: Paragraph {
+            props: ParProps::default(),
+            content: vec![Inline::Run(Run {
+                props: RunProps::default(),
+                content: vec![content],
+            })],
+        },
+    };
+    let text_box = |body: Blocks| {
+        RunContent::Drawing(anchored(DrawingContent::TextBox(TextBox {
+            body,
+            wrap: true,
+        })))
+    };
+    let mut doc = kitchen();
+    assert_eq!(doc.validate(), Ok(()));
+
+    let pictures = doc.media.len();
+    doc.headers.push(holding(RunContent::FootnoteRef(0)));
+    doc.footers.push(holding(RunContent::Drawing(anchored(
+        DrawingContent::Picture(pictures),
+    ))));
+    doc.footnotes.push(Footnote {
+        body: holding(text_box(holding(text_box(holding(RunContent::Tab))))),
+    });
+    assert_eq!(
+        doc.validate(),
+        Err(vec![
+            Violation::FootnoteRefOutsideBody,
+            Violation::Dangling {
+                what: "picture",
+                index: pictures
+            },
+            Violation::TextBoxInTextBox,
+        ])
+    );
+}
