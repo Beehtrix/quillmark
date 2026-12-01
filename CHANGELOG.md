@@ -2,57 +2,29 @@
 
 ## v0.143.0 - 2026-12-01
 
-- feat(cli): adopt a Typst project as a quill (#2621)
-- fix(typst): keep nested lists tight and print a repeated footnote once
-- docs(docx): restore the comment on the reader's list check
-- feat(docx): report a fractional spacing carried as fixed space
-- docs(typst): a standalone export's PDF holds no form-field widget (#2615)
-- fix(docx): keep the text of a box that holds a paragraph break
-- fix(docx): indent a paragraph in a page's later column from that column
-- fix(typst): give each Markdown equation its TeX source as alt text
-- docs(getting-started): a gradient is the quickstart's example of what Word gets as a picture
-- feat(typst)!: let a plate read any quill file and load fonts from anywhere in the quill
-- docs(getting-started): equations reach Word as Word's own
-- docs(getting-started): the quickstart renders the same document as a Word file
-- feat(docx): carry equations as editable Word equations
-- fix(docx): keep numbered bibliography labels and report lost citation links
-- test(cli): restore the workspace tests the overwrite-rule commit dropped
-- fix(cli)!: workspace refuses any directory holding files no export wrote
-- docs(quills): an edit to a vendored template is noted beside it
-- docs(quills): the plugin's example-document skill is named make-quill
-- refactor(typst): a standalone export skips a quill file at a font's path
-- docs(quills): the plugin's Typst skill is named wrap-typst
-- feat(cli): workspace --standalone writes a directory Typst compiles alone
-- ci(docx): open each fixture quill's Word export in LibreOffice
+Upgrade path: [0.142 → 0.143](docs/migrations/0.142-to-0.143.md). `quillmark adopt` makes a Typst project a quill in place: it writes `Quill.yaml`, vendors the packages the project reaches and copies the fonts it sets text in, so the project still compiles with `typst compile`. `quillmark workspace --standalone` goes the other way, writing one document as a directory a stock `typst` compiles without the quill or Quillmark, and `workspace` now refuses any non-empty directory that is not an earlier export. A Typst plate reaches any quill file outside `packages/`, and every font file in the quill loads. A link renders as a link only to an `http`, `https`, `mailto` or `tel` URL or a schemeless target, in every format and whether the body or the plate builds it. Word export carries equations as editable Word equations, a page number a quill tags with `pdf.artifact(kind: "page-number")` as a live `PAGE` field, numbered bibliography labels, shading and borders, task boxes and right-to-left text, and `docx::place_anchored` is retired in favour of codes grouped by whether content is left out, frozen or the quill's to fix.
+
+- feat(cli): `quillmark adopt` makes a Typst project a quill, warning `typst::adopt_drift` when the render's page count differs and failing with `typst::adopt_compile`, `typst::adopt_helper` or `typst::adopt_io` (#2621)
+- feat(cli): `quillmark workspace --standalone` writes a directory Typst compiles alone; Rust `quillmark_typst::workspace::standalone` (#2606, #2615)
+- fix(cli)!: `workspace` refuses any directory holding files no export wrote (#2606)
+- feat(typst)!: a plate reads any quill file outside `packages/`, and fonts load from anywhere in the quill (#2616)
+- fix(links)!: carry a link only to an http, https, mailto or tel URL or a schemeless target, and render a link the plate builds to a refused target as its text alone
+- feat(docx)!: retire `docx::place_anchored` and group the `docx::` codes by audience; `docx::form_field_declined`, `docx::ink_dropped` and `docx::shape_dropped` name the pages, count and field kinds a Word file leaves out
+- feat(docx): carry equations as editable Word equations, with each Markdown equation's TeX source as alt text in Typst output (#2613, #2617)
+- feat(docx): print a page number a quill tags as a `page-number` artifact as a live `PAGE` field
+- feat(docx): report a fractional spacing carried as fixed space as `docx::spacing_frozen` (#2619)
+- feat(docx): write the fill and stroke of a block or box of text as shading and borders, and a task item's box as a ballot box character
 - feat(docx): name the reference rules a document breaks, and assert none before writing
-- fix(links)!: render a link the quill builds to a refused target as its text alone
-- feat(docx): write the fill and stroke of a block or box of text as shading and borders
-- feat(docx): write a task item's box as a ballot box character
-- fix(docx): size a centred or right-aligned text box from its ink
-- docs(quills): wrapping a Typst template as a quill
+- fix(docx): keep numbered bibliography labels and report lost citation links (#2612)
+- fix(docx): lists get their own Word numbering instance; a repeated footnote is a NOTEREF to its first mark; a bracket or footnote that starts a paragraph stays inside it
+- fix(docx): a table inside an unbreakable block stays with what follows, and a table row breaks across pages in Word where Typst's may, keeping its cells
+- fix(docx): text boxes size from their ink and line height, keep a paragraph break's text, and a paragraph in a later column indents from that column (#2619)
+- fix(docx): right-to-left text is stored in reading order with its direction; a level line in the flow is a paragraph border; a table of contents with letter page numbers stays live; the footnote separator and a header with its own footnote number get their own parts
+- fix(typst): keep nested lists tight and print a repeated footnote once (#2620)
 - perf(docx): encode a page-sized raster at the fast PNG level
-- fix(docx): keep a contents entry a grid lays out
-- refactor(docx): split the Typst reader into modules by job
-- refactor(docx): move the engine-free passes to layout::normalize and classify every NodeKind
-- fix(links)!: carry a link only to an http, https, mailto or tel URL or a schemeless target
-- feat(docx): name the pages, count and field kinds a Word file leaves out
-- feat(docx)!: retire docx::place_anchored and group the docx codes by audience
-- fix(docx): draw a level line in the flow as a paragraph border
-- fix(docx): size a one-line text box to its paragraph's line height
-- fix(docx): keep a table inside an unbreakable block or figure with what follows
-- fix(docx): give each list its own Word numbering instance
-- fix(docx): make a repeated footnote a NOTEREF field to the note's first mark
-- fix(docx): keep a bracket or footnote that starts a paragraph inside it
-- fix(docx): store right-to-left text in reading order and mark its direction
-- fix(docx): leave a table of contents with letter page numbers live
-- fix(docx): print a page number a quill tags as a `page-number` artifact
-- fix(docx): name the footnote separator from Typst's frame order
-- fix(docx): keep the probes when a link targets an element a show rule makes
-- fix(docx): give a header whose footnote number differs its own part
-- fix(docx): let a table row break across pages in Word where Typst's may
-- fix(docx): keep a table row broken across pages in its cells
-- test(docx): print cell spans in snapshots and guard the snapshot set
+- docs: wrapping a Typst template as a quill, the Claude Code plugin's `make-quill` and `wrap-typst` skills, and a quickstart step that renders the same document as a Word file (#2601, #2614)
 - docs(docx): declare quillmark-docx's Rust API internal
+- ci(docx): open each fixture quill's Word export in LibreOffice
 
 ## v0.142.2 - 2026-12-01
 
