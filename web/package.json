@@ -30,8 +30,8 @@
 		"typescript": "^6.0.3"
 	},
 	"dependencies": {
-		"@quillmark/fonts": "^0.2.1",
-		"@quillmark/svelte": "^0.45.0",
-		"@quillmark/wasm": "^0.142.0"
+		"@quillmark/fonts": "^0.4.0",
+		"@quillmark/svelte": "^0.47.0",
+		"quillmark": "^0.144.0"
 	}
 }
