@@ -44,9 +44,10 @@ fn dropped(doc: &LayoutDoc, consumed: &HashSet<ItemRef>) -> Vec<(Code, u32)> {
                 continue;
             }
             match item.kind {
-                ItemKind::Text(_) | ItemKind::Image { .. } | ItemKind::Raster { .. } => {
-                    out.push((Code::InkDropped, r.page))
-                }
+                ItemKind::Text(_)
+                | ItemKind::Image { .. }
+                | ItemKind::Raster { .. }
+                | ItemKind::Math(_) => out.push((Code::InkDropped, r.page)),
                 ItemKind::Shape(_) => out.push((Code::ShapeDropped, r.page)),
                 ItemKind::Mark(_) => {}
             }

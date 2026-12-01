@@ -387,6 +387,10 @@ impl<'a> Pages<'a> {
                                 (rect.y0 * 10.0).round() as i64,
                                 format!("img{image}@{}", (rect.x0 * 10.0).round()),
                             )),
+                            ItemKind::Math(eq) => out.push((
+                                (eq.rect.y0 * 10.0).round() as i64,
+                                format!("{:?}@{}", eq.body, (eq.rect.x0 * 10.0).round()),
+                            )),
                             ItemKind::Mark(PointHint::FootnoteRef { note }) => {
                                 out.push((0, format!("note{note}")))
                             }

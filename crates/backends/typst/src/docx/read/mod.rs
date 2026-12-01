@@ -17,6 +17,7 @@
 mod geom;
 mod hints;
 mod kinds;
+mod math;
 mod tables;
 mod walk;
 

@@ -230,6 +230,26 @@ pub enum ItemKind {
         alt: Option<String>,
     },
     Mark(PointHint),
+    /// An equation Word can edit.
+    Math(Equation),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Equation {
+    pub body: Vec<crate::math::Math>,
+    /// The box its ink fills, its number aside.
+    pub rect: Rect,
+    /// The text size it is set at, as the largest of its text shows it.
+    pub size: f64,
+    /// The number a display equation prints beside it.
+    pub number: Option<EquationNumber>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EquationNumber {
+    pub text: String,
+    /// It prints before the equation, not after.
+    pub start: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
