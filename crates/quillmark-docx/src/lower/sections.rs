@@ -265,7 +265,8 @@ mod properties {
 type SetupKey = (Twips, Twips, [Twips; 4], u32, bool);
 
 /// What a page's header or footer shows, its page number as the literal text
-/// and format it is printed in.
+/// and format it is printed in, and each footnote it marks, since a mark
+/// there is its number frozen as text.
 type Signature = Vec<(i64, String)>;
 
 /// The pages as Word sections see them, read once before the walk: the runs
@@ -377,6 +378,9 @@ impl<'a> Pages<'a> {
                                 (rect.y0 * 10.0).round() as i64,
                                 format!("img{image}@{}", (rect.x0 * 10.0).round()),
                             )),
+                            ItemKind::Mark(PointHint::FootnoteRef { note }) => {
+                                out.push((0, format!("note{note}")))
+                            }
                             _ => {}
                         }
                     }

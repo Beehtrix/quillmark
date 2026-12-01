@@ -691,6 +691,39 @@ fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
     assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
 }
 
+/// The lines of the header each page of a two-page render shows.
+fn two_page_headers(w: &word::Word) -> [Vec<String>; 2] {
+    let sections = w.sections();
+    let shown = |s: &word::Section, first: bool| {
+        let kind = if first && s.title_page {
+            "first"
+        } else {
+            "default"
+        };
+        let part = &s.headers.iter().find(|h| h.0 == kind).expect("a header").1;
+        w.part_paragraphs(part)
+            .into_iter()
+            .flat_map(|p| p.drawings)
+            .flat_map(|d| d.lines)
+            .collect::<Vec<String>>()
+    };
+    match &sections[..] {
+        [one] => [shown(one, true), shown(one, false)],
+        [a, b] => [shown(a, true), shown(b, true)],
+        other => panic!("{} sections", other.len()),
+    }
+}
+
+#[test]
+fn a_header_footnote_prints_each_pages_own_number() {
+    let w = render(&format!(
+        "{PAGE}#set page(header: [Head#footnote[Header note.]])\nFirst.\n\
+         #place(top + right, box(width: 4cm)[Boxed#footnote[Boxed note.]])\n\
+         #pagebreak()\nSecond.\n"
+    ));
+    assert_eq!(two_page_headers(&w), [["Head1"], ["Head3"]]);
+}
+
 #[test]
 fn a_footnote_marked_in_a_footnote_keeps_its_number_and_follows_the_note() {
     let w = render(&format!("{PAGE}Body#footnote[Outer#footnote[Inner.]].\n"));
