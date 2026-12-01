@@ -432,9 +432,6 @@ impl<'a> Lower<'a> {
                 if decoration {
                     return Vec::new();
                 }
-                if self.boxed == 0 {
-                    self.tally.count(Code::ShapeAnchored, "", 1);
-                }
                 vec![Entry::Drawing(r.page, self.shape(shape))]
             }
             ItemKind::Image { .. } | ItemKind::Raster { .. } => {
@@ -539,7 +536,6 @@ impl<'a> Lower<'a> {
                 kind: ArtifactKind::Other,
             } if self.doc.nodes[n].parent == Some(0) => {
                 let drawings = self.text_box(n, ctx);
-                self.tally.count(Code::PlaceAnchored, "", drawings.len());
                 let page = self.first_page(n).unwrap_or_default();
                 drawings
                     .into_iter()
@@ -561,8 +557,6 @@ impl<'a> Lower<'a> {
                     {
                         a.wrap = Wrap::TopAndBottom;
                     }
-                } else {
-                    self.tally.count(Code::PlaceAnchored, "", 1);
                 }
                 let page = self.first_page(n).unwrap_or_default();
                 drawings

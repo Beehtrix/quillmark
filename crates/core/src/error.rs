@@ -1089,10 +1089,14 @@ schema:
         }
     }
 
+    /// `docx::` rows are the Typst backend's, which tests them against what
+    /// its Word export mints.
     #[test]
     fn diagnostic_args_match_reference() {
+        let mut declared = declared();
+        declared.retain(|code, _| !code.starts_with("docx::"));
         assert_eq!(
-            declared(),
+            declared,
             minted(),
             "`diagnostic-codes.md` § Args and the minted args disagree"
         );

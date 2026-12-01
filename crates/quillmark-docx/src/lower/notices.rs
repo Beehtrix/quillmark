@@ -5,36 +5,35 @@ use crate::layout::{BracketHint, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
 use super::tables::tabbed_hint;
 
 use super::Lower;
-use super::paragraph::unsafe_link;
 use crate::notice::Code;
 
 impl<'a> Lower<'a> {
     /// What this lowering found, then what the tree as a whole shows.
     pub(super) fn notices(&mut self) -> Vec<Notice> {
         let doc = self.doc;
-        let (shapes, ink) = dropped(doc, &self.consumed);
         let t = &mut self.tally;
         t.count(Code::LinkScript, "", unsafe_links(doc));
         t.count(Code::DirectionDropped, "", right_to_left(doc));
         t.count(Code::HintMisused, "", misused_hints(doc));
-        t.count(Code::ShapeDropped, "", shapes);
-        t.count(Code::InkDropped, "", ink);
+        for (code, page) in dropped(doc, &self.consumed) {
+            t.count_on(code, "", page);
+        }
         t.notices()
     }
 }
 
-/// The links whose target is unsafe to keep.
+/// The links whose target is not carried.
 fn unsafe_links(doc: &LayoutDoc) -> usize {
     doc.nodes
         .iter()
-        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if unsafe_link(url)))
+        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if !crate::link::carried(url)))
         .count()
 }
 
-/// The shapes, and the text and images, that lowering did not `consume`.
-fn dropped(doc: &LayoutDoc, consumed: &HashSet<ItemRef>) -> (usize, usize) {
-    let mut shapes = 0;
-    let mut ink = 0;
+/// Each shape, and each piece of text or image, that lowering did not
+/// `consume`, with the page it is on.
+fn dropped(doc: &LayoutDoc, consumed: &HashSet<ItemRef>) -> Vec<(Code, u32)> {
+    let mut out = Vec::new();
     for (p, page) in doc.pages.iter().enumerate() {
         for (i, item) in page.items.iter().enumerate() {
             let r = ItemRef {
@@ -45,13 +44,15 @@ fn dropped(doc: &LayoutDoc, consumed: &HashSet<ItemRef>) -> (usize, usize) {
                 continue;
             }
             match item.kind {
-                ItemKind::Text(_) | ItemKind::Image { .. } | ItemKind::Raster { .. } => ink += 1,
-                ItemKind::Shape(_) => shapes += 1,
+                ItemKind::Text(_) | ItemKind::Image { .. } | ItemKind::Raster { .. } => {
+                    out.push((Code::InkDropped, r.page))
+                }
+                ItemKind::Shape(_) => out.push((Code::ShapeDropped, r.page)),
                 ItemKind::Mark(_) => {}
             }
         }
     }
-    (shapes, ink)
+    out
 }
 
 /// The paragraphs that run right to left in a list or a table, whose indents
