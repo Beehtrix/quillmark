@@ -196,6 +196,8 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **No backend resolves a content image's url.** A document is quill-free but for `$quill`, which is a selector, so a path into one quill's file tree would bind documents to something nothing versions. An image declines with a signal instead.
 
+**A note one content repeats prints once.** Markdown reads each reference to one definition into a note of its own, so the emitter labels a note's first footnote and points every later footnote whose note markup is identical at that label, per content block, which keeps the label unique to the document. Two definitions with the same text print as one note, which reads the same on the page. Rejected: sharing one note between islands in the content model, which every editor and codec would have to carry.
+
 **Escaping is total and one character to its bytes.** Document text can inject no markup, and the per-segment source map that click-to-caret reads stays exact. Smart quotes pass through, so the quill decides them with a set rule.
 
 **One address grammar, two implementations.** The plate helper and core's `QuillConfig::field_at` each implement the schema address grammar, and a test holds both to one table, so one address binds on either backend. Rust code that resolves an address calls `field_at`: acroform binds by it, and a Typst widget's inherited tooltip reads its description through it, so a third walk would be a third implementation the table does not hold.
