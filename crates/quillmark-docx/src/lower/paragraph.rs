@@ -610,7 +610,8 @@ impl<'a> Lower<'a> {
                             _ => None,
                         });
                         let number = ctx.page_number.and_then(|p| {
-                            let (a, b) = self.pages.number_in(&t.text, p)?;
+                            let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
+                            let (a, b) = self.pages.number_in(&t.text, p, tagged)?;
                             let total = self.pages.total_in(&t.text, p, b);
                             Some((a, b, self.pages.printed(p)?, total))
                         });

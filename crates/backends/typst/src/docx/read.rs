@@ -797,6 +797,11 @@ impl Reader<'_> {
                 _ if self.before_notes => ArtifactKind::FootnoteSeparator,
                 _ => ArtifactKind::Other,
             };
+            if kind == ArtifactKind::PageNumber && self.top().is_some() {
+                let node = self.add_node(NodeKind::PageNumber);
+                self.push(Key::Elem(loc), Some(node), false);
+                return;
+            }
             let node = self.add_node_under(0, NodeKind::Artifact { kind });
             let outer = std::mem::take(&mut self.stack);
             self.saved.push((loc, outer));

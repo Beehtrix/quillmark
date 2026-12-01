@@ -455,6 +455,33 @@ fn a_lone_page_whose_footer_holds_its_number_is_reported() {
 }
 
 #[test]
+fn a_page_number_the_quill_tags_in_its_header_is_a_page_field() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, header: [Annex 2 #h(1fr) \
+         Page #pdf.artifact(kind: \"page-number\", context counter(page).display())])\n\
+         One.\n#pagebreak()\nTwo.\n",
+    );
+    let sections = w.sections();
+    assert_eq!(sections.len(), 1);
+    let (_, part) = sections[0]
+        .headers
+        .iter()
+        .find(|(kind, _)| kind == "default")
+        .expect("a default header");
+    let fields: Vec<String> = w
+        .part_paragraphs(part)
+        .iter()
+        .flat_map(|p| {
+            p.fields
+                .iter()
+                .cloned()
+                .chain(p.drawings.iter().flat_map(|d| d.fields.clone()))
+        })
+        .collect();
+    assert_eq!(fields, strings(&["PAGE"]));
+}
+
+#[test]
 fn a_number_beside_a_page_field_is_not_reported() {
     let w = render(&format!(
         "{SHORT}Form 2 #h(1fr) Page #counter(page).display()])\n\
