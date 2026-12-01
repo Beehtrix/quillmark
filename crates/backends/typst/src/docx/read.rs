@@ -778,6 +778,7 @@ impl Reader<'_> {
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
                                 && to.y.to_pt() != 0.0,
+                            horizontal: to.y.to_pt() == 0.0 && ts.ky.get() == 0.0,
                         },
                         _ => Geometry::Rect,
                     };

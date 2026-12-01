@@ -1,20 +1,31 @@
 use crate::layout::{
-    ArtifactKind, Child, Geometry, HAlign, ImageFormat, ItemKind, NodeId, NodeKind, Rect,
+    ArtifactKind, Child, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, NodeId, NodeKind, Rect,
 };
 use crate::model::{
-    Anchor, Block, Blocks, Drawing, DrawingContent, Media, MediaKind, Placement, ShapeGeometry,
-    Stroke, TextBox, Wrap,
+    Anchor, Block, Blocks, Border, Drawing, DrawingContent, Indent, Line, Media, MediaKind,
+    Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
-use super::space::{self, Entry};
-use super::{Ctx, Lower, hex};
+use super::space::{self, Entry, Placed, Prev};
+use super::{Ctx, Lower, hex, tw};
 use crate::notice::Code;
 
 pub(super) const EMU_PER_PT: f64 = 12700.0;
 
 pub(super) fn emu(pt: f64) -> i64 {
     (pt * EMU_PER_PT).round() as i64
+}
+
+/// The exact line height of the first paragraph in `blocks`.
+fn first_pitch(blocks: &[Block]) -> Option<f64> {
+    blocks.iter().find_map(|b| match b {
+        Block::Paragraph(p) => match p.props.spacing.as_ref()?.line? {
+            Line::Exact(v) => Some(v as f64 / 20.0),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 impl<'a> Lower<'a> {
@@ -61,7 +72,7 @@ impl<'a> Lower<'a> {
             height: emu(shape.rect.height().max(0.05)),
             content: DrawingContent::Shape(crate::model::Shape {
                 geometry: match shape.geometry {
-                    Geometry::Line { rising } => ShapeGeometry::Line { rising },
+                    Geometry::Line { rising, .. } => ShapeGeometry::Line { rising },
                     Geometry::Rect => ShapeGeometry::Rect,
                 },
                 fill: shape.fill.map(hex),
@@ -72,6 +83,85 @@ impl<'a> Lower<'a> {
             }),
             descr: None,
         }
+    }
+
+    /// The one horizontal stroked line block `n` draws and nothing else, as
+    /// Typst lays out a `line` in the flow.
+    pub(super) fn rule_of(&self, n: NodeId) -> Option<ItemRef> {
+        let mut found = None;
+        for m in self.doc.subtree(n) {
+            if !matches!(self.kind(m), NodeKind::Block { .. }) {
+                return None;
+            }
+            for c in &self.doc.nodes[m].children {
+                let Child::Item(r) = c else { continue };
+                let ItemKind::Shape(s) = &self.doc.item(*r).kind else {
+                    return None;
+                };
+                let (
+                    Geometry::Line {
+                        horizontal: true, ..
+                    },
+                    Some(_),
+                ) = (s.geometry, s.stroke)
+                else {
+                    return None;
+                };
+                if found.replace(*r).is_some() {
+                    return None;
+                }
+            }
+        }
+        found
+    }
+
+    /// A line in the flow as an empty paragraph whose bottom border spans
+    /// it, so it moves with the text around it.
+    pub(super) fn rule(&mut self, r: ItemRef, ctx: &Ctx) -> Vec<Entry> {
+        self.consumed.insert(r);
+        let ItemKind::Shape(shape) = self.doc.item(r).kind.clone() else {
+            return Vec::new();
+        };
+        let (w, color) = shape.stroke.expect("a stroked rule");
+        let rect = shape.rect;
+        let page = &self.doc.pages[r.page as usize];
+        let right_edge = if ctx.width > 0.0 {
+            ctx.left + ctx.width
+        } else {
+            page.size[0] - page.setup.margins.right
+        };
+        let indent = |d: f64| (d.abs() >= 0.25).then(|| tw(d));
+        let (left, right) = (indent(rect.x0 - ctx.left), indent(right_edge - rect.x1));
+        let mut props = space::line_props(0.05, false);
+        if left.is_some() || right.is_some() {
+            props.indent = Some(Indent {
+                left,
+                right,
+                first: None,
+            });
+        }
+        props.bottom_border = Some(Border {
+            size: ((w * 8.0).round() as u32).clamp(2, 96),
+            color: hex(color),
+        });
+        let at = Placed {
+            page: r.page,
+            baseline: rect.y1,
+            pitch: rect.height(),
+            key: None,
+            spacing: 0.0,
+            object: false,
+            rule: true,
+            end: Prev::Bottom(r.page, rect.y1),
+            bottom: Some((r.page, rect.y1)),
+        };
+        vec![Entry::Par(
+            Paragraph {
+                props,
+                content: Vec::new(),
+            },
+            at,
+        )]
     }
 
     /// The shapes inside `n`'s inline content that no decoration explains,
@@ -210,11 +300,10 @@ impl<'a> Lower<'a> {
             .collect();
         let (top, height) = match (lines.first(), lines.last()) {
             (Some(a), Some(b)) => {
-                let size = rect.height().min(14.0).max(6.0);
                 let pitch = if lines.len() >= 2 {
                     (b.baseline - a.baseline) / (lines.len() - 1) as f64
                 } else {
-                    size * 1.2
+                    first_pitch(&blocks).unwrap_or(1.2 * rect.height().min(14.0).max(6.0))
                 };
                 let top = a.baseline - 0.8 * pitch;
                 (top, (b.baseline - top + 0.4 * pitch).max(rect.y1 - top))

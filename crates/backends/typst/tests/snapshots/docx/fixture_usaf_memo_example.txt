@@ -58,17 +58,17 @@ section 0, next page
   P "1st Ind to 123 CS/SCX, 2 February 2026, " before=279 after=279 line=279 keep_next keep_lines
   T
     cell 0,0
-      P "123 MSG/CC" before=0 after=- line=279
+      P "123 MSG/CC" before=0 after=- line=279 keep_next
     cell 0,1
-      P "9 February 2026" before=0 after=- line=279
+      P "9 February 2026" before=0 after=- line=279 keep_next
   P "" before=0 after=0 line=279 keep_next keep_lines
   T
     cell 0,0
-      P "MEMORANDUM FOR" before=0 after=- line=279
+      P "MEMORANDUM FOR" before=0 after=- line=279 keep_next
     cell 0,1
-      P "  " before=0 after=- line=279
+      P "  " before=0 after=- line=279 keep_next
     cell 0,2
-      P "123 CS/SCX" before=0 after=- line=279
+      P "123 CS/SCX" before=0 after=- line=279 keep_next
   P "Approve / Disapprove" before=319 after=- line=279 keep_next
     picture
   P "Concur. 123 FSS moves first as the pilot" before=319 after=- line=279 keep_next

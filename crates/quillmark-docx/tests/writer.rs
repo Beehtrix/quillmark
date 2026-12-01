@@ -29,6 +29,10 @@ fn every_par_prop() -> ParProps {
         page_break_before: true,
         widow_control: Some(true),
         numbering: Some(NumRef { level: 1, num: 1 }),
+        bottom_border: Some(Border {
+            size: 4,
+            color: "000000".into(),
+        }),
         tabs: vec![TabStop {
             kind: TabKind::Right,
             pos: 9360,
@@ -392,6 +396,7 @@ const PPR: &[&str] = &[
     "pageBreakBefore",
     "widowControl",
     "numPr",
+    "pBdr",
     "tabs",
     "bidi",
     "spacing",

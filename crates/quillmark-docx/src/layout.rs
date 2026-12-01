@@ -276,6 +276,8 @@ pub enum Geometry {
     /// bottom-left to its top-right when `rising`.
     Line {
         rising: bool,
+        /// Drawn level across the page, as a rule is.
+        horizontal: bool,
     },
     Rect,
 }

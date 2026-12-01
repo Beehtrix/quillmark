@@ -270,12 +270,32 @@ fn letter_spacing_is_carried_and_kerning_is_not_read_as_it() {
 }
 
 #[test]
-fn a_drawn_rule_or_filled_block_is_reported_anchored_and_a_border_or_decoration_is_not() {
+fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_shape() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block(sticky: true)[#it.body #block(line(length: 100%))]\n\
+         = Experience\nSome text.\n"
+    ));
+    let body = w.body();
+    let at = body
+        .iter()
+        .position(|p| p.text == "Experience")
+        .expect("the heading");
+    assert!(body[at].keep_next && !body[at].rule);
+    assert!(body[at + 1].rule && body[at + 1].text.is_empty());
+    assert!(
+        body[at + 1].keep_next,
+        "a sticky block keeps its rule with what follows"
+    );
+    assert_eq!(body[at + 2].text, "Some text.");
+    assert!(!w.has("docx::place_anchored"), "{:?}", w.codes);
+
     for plate in [
-        "= Experience\n#line(length: 100%)\nSome text.\n",
+        "#place(top, dy: 100pt, line(length: 50%))\nText.\n",
+        "#line(start: (0pt, 0pt), end: (100pt, 20pt))\nText.\n",
         "#block(fill: luma(230), inset: 6pt)[A callout.]\n",
     ] {
         let w = render(&format!("{PAGE}{plate}"));
+        assert!(w.body().iter().all(|p| !p.rule), "{plate}");
         assert!(w.has("docx::place_anchored"), "{plate}: {:?}", w.codes);
     }
     let w = render(&format!(
@@ -284,6 +304,63 @@ fn a_drawn_rule_or_filled_block_is_reported_anchored_and_a_border_or_decoration_
     ));
     assert!(!w.has("docx::place_anchored"), "{:?}", w.codes);
     assert!(!w.has("docx::shape_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_table_keeps_with_what_its_block_or_figure_keeps_it_with() {
+    let w = render(&format!(
+        "{PAGE}#block(breakable: false)[AGREED:\n\
+         #grid(columns: 2, [For A], [For B])\n\
+         #grid(columns: 2, [Sign A], [Sign B])]\nAfter.\n"
+    ));
+    for text in ["AGREED:", "For A", "For B"] {
+        assert!(w.par(text).keep_next, "{text}");
+    }
+    assert!(
+        !w.par("Sign A").keep_next,
+        "the block's last row is not kept with what follows the block"
+    );
+
+    let w = render(&format!(
+        "{PAGE}#set figure.caption(position: bottom)\n\
+         #figure(table(columns: 1, [Cell]), caption: [Cap])\n"
+    ));
+    assert!(
+        w.par("Cell").keep_next,
+        "a figure's table keeps with its caption"
+    );
+}
+
+#[test]
+fn a_one_line_text_box_is_as_tall_as_its_line() {
+    let w = render(&format!(
+        "{PAGE}#place(top + center, dy: 20pt, text(size: 48pt)[CUI])\nText.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let anchor = doc
+        .descendants()
+        .find(|n| {
+            n.tag_name().name() == "anchor" && n.descendants().any(|t| t.text() == Some("CUI"))
+        })
+        .expect("the text box");
+    let emu = |n: roxmltree::Node, a: &str| -> f64 { n.attribute(a).unwrap().parse().unwrap() };
+    let extent = anchor
+        .children()
+        .find(|c| c.tag_name().name() == "extent")
+        .expect("an extent");
+    let line = anchor
+        .descendants()
+        .find(|n| n.tag_name().name() == "spacing" && n.attributes().any(|a| a.name() == "line"))
+        .and_then(|n| n.attributes().find(|a| a.name() == "line"))
+        .map(|a| a.value().parse::<f64>().unwrap())
+        .expect("an exact line");
+    assert!(
+        emu(extent, "cy") / 12700.0 >= line / 20.0,
+        "a box {} pt tall clips a {} pt line",
+        emu(extent, "cy") / 12700.0,
+        line / 20.0
+    );
 }
 
 #[test]

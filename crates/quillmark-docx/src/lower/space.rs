@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    Block, Drawing, Inline, Line, ParProps, Paragraph, Run, RunContent, RunProps, Spacing, Table,
-    Toc, Twips,
+    Block, Drawing, Inline, Line, ParProps, Paragraph, Row, Run, RunContent, RunProps, Spacing,
+    Table, Toc, Twips,
 };
 
 use super::paragraph::style_of;
@@ -184,6 +184,8 @@ pub(super) struct Placed {
     pub(super) spacing: f64,
     /// A picture, whose line Word sizes to it.
     pub(super) object: bool,
+    /// A rule, whose space above runs from the descent of the line before.
+    pub(super) rule: bool,
     pub(super) end: Prev,
     /// Where its last line box ends, which the gap above a table after it
     /// is measured from.
@@ -206,8 +208,8 @@ pub(super) struct Rows {
 pub(super) enum Hold {
     None,
     /// A block that does not break keeps each paragraph's lines together
-    /// and with the next, and each table row whole; a sticky one keeps its
-    /// last with what follows.
+    /// and with the next, and each table row whole and with the next; a
+    /// sticky one keeps its last with what follows.
     Block {
         sticky: bool,
         breakable: bool,
@@ -219,25 +221,24 @@ pub(super) enum Hold {
 impl Hold {
     fn apply(self, blocks: &mut [Block]) {
         let count = blocks.len();
-        let whole_rows = matches!(
-            self,
-            Hold::Block {
-                breakable: false,
-                ..
-            }
-        );
         for (i, b) in blocks.iter_mut().enumerate() {
+            let last = i + 1 == count;
             let p = match b {
                 Block::Paragraph(p) => p,
-                Block::Table(t) if whole_rows => {
-                    for row in &mut t.rows {
-                        row.props.cant_split = true;
+                Block::Table(t) => {
+                    match self {
+                        Hold::Block {
+                            breakable: false,
+                            sticky,
+                        } => keep_whole(t, !last || sticky),
+                        Hold::Block { sticky: true, .. } if last => keep_last(t),
+                        Hold::Figure if !last => keep_last(t),
+                        _ => {}
                     }
                     continue;
                 }
                 _ => continue,
             };
-            let last = i + 1 == count;
             match self {
                 Hold::None => {}
                 Hold::Block { sticky, breakable } => {
@@ -250,6 +251,37 @@ impl Hold {
                 Hold::Figure => p.props.keep_next |= !last,
             }
         }
+    }
+}
+
+/// Holds a table's rows on one page, each kept whole and with the next, and
+/// its last with what follows when `through`. Word keeps a table together only
+/// through its cells' paragraphs.
+fn keep_whole(t: &mut Table, through: bool) {
+    let count = t.rows.len();
+    for (i, row) in t.rows.iter_mut().enumerate() {
+        row.props.cant_split = true;
+        if i + 1 < count || through {
+            keep_row(row);
+        }
+    }
+}
+
+/// Keeps a table's last row with what follows it.
+fn keep_last(t: &mut Table) {
+    if let Some(row) = t.rows.last_mut() {
+        keep_row(row);
+    }
+}
+
+fn keep_row(row: &mut Row) {
+    for cell in &mut row.cells {
+        for b in &mut cell.body.blocks {
+            if let Block::Paragraph(p) = b {
+                p.props.keep_next = true;
+            }
+        }
+        cell.body.last.props.keep_next = true;
     }
 }
 
@@ -302,6 +334,8 @@ struct Flow<'a> {
     pending: Vec<(u32, Drawing)>,
     /// The space above each paragraph that follows a paragraph on its page.
     measured: HashMap<SpaceKey, Vec<f64>>,
+    /// How far the last paragraph's line box reaches below its baseline.
+    descent: f64,
 }
 
 /// The blocks of each section's body. The entries are spaced twice: a
@@ -369,6 +403,7 @@ impl<'a> Flow<'a> {
             broken: false,
             pending: Vec::new(),
             measured: HashMap::new(),
+            descent: 0.0,
         }
     }
 
@@ -409,11 +444,7 @@ impl<'a> Flow<'a> {
             }
             Entry::Keep => match self.out().last_mut() {
                 Some(Block::Paragraph(p)) => p.props.keep_next = true,
-                Some(Block::Table(t)) => {
-                    for row in &mut t.rows {
-                        row.props.cant_split = true;
-                    }
-                }
+                Some(Block::Table(t)) => keep_last(t),
                 _ => {}
             },
             Entry::Break => self.broken |= self.body.is_some(),
@@ -491,10 +522,20 @@ impl<'a> Flow<'a> {
 
     fn paragraph(&mut self, mut p: Paragraph, at: Placed) {
         let before = self.before(&at);
-        let before = if at.object {
+        let before = if at.rule {
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
+                _ => before,
+            }
+        } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
         } else {
             before
+        };
+        self.descent = if at.object || at.rule {
+            0.0
+        } else {
+            0.2 * at.pitch
         };
         p.props.spacing.get_or_insert_with(Spacing::default).before = Some(tw(before.max(0.0)));
         if self.body.is_some() {
@@ -607,6 +648,7 @@ impl<'a> Lower<'a> {
             key: Some(self.space_key(n, ctx)),
             spacing: style.map_or(0.0, |s| s.spacing),
             object: false,
+            rule: false,
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
         }

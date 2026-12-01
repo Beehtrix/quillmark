@@ -229,7 +229,7 @@ fn a_highlight_rule_and_picture_keep_their_ink() {
         xml.contains("w:fill=\"0074D9\""),
         "the highlight's own fill"
     );
-    assert!(xml.contains("prst=\"line\""), "the rule is a shape");
+    assert!(xml.contains("<w:pBdr><w:bottom"), "the rule is a border");
     let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
     assert!(
         texts.iter().any(|t| t == "Before blue and  after."),

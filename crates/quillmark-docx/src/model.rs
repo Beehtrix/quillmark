@@ -238,6 +238,8 @@ pub struct ParProps {
     pub align: Option<Align>,
     /// 0-based; `Some(9)` is Word's "body text" level, outside the outline.
     pub outline_level: Option<u8>,
+    /// A rule drawn below the paragraph, from its left indent to its right.
+    pub bottom_border: Option<Border>,
     /// Properties of the paragraph mark.
     pub mark: Option<RunProps>,
     /// The paragraph's base direction is right to left.
