@@ -116,7 +116,7 @@ impl Bracket {
         })
     }
 
-    /// A quill's own hint, which closes only under the element it opened in.
+    /// A quill's own hint, which a notice reports when its element ends it.
     fn quill(self) -> bool {
         matches!(
             self,
@@ -174,6 +174,9 @@ struct Reader<'a> {
     /// Inside the group Typst places directly before a page's footnote
     /// entries: the footnote separator.
     before_notes: bool,
+    /// The brackets the last element end closed, for the close markers that
+    /// trail it to claim.
+    cut: Vec<Bracket>,
     tally: Tally,
 }
 
@@ -211,6 +214,7 @@ pub(crate) fn read(
         page_text: DEFAULT_TEXT_SIZE,
         equations: Vec::new(),
         held: None,
+        cut: Vec::new(),
         tally: Tally::default(),
     };
     for (i, page) in document.pages().iter().enumerate() {
@@ -237,6 +241,7 @@ pub(crate) fn read(
         p.setup = setup.unwrap_or(ASSUMED_SETUP);
         p.number_text = r.number_text.take();
     }
+    r.flush_cut();
     r.out.notices = r.tally.notices();
     let mut out = r.out;
     let origins = r.origins;
@@ -302,29 +307,110 @@ impl Reader<'_> {
         self.stack.push(Open { key, node, hidden });
     }
 
-    fn close(&mut self, key: Key) {
-        if let Some(i) = self.stack.iter().rposition(|o| o.key == key) {
-            let open = self.stack[i + 1..]
-                .iter()
-                .filter(|o| matches!(o.key, Key::Bracket(k) if k.quill()))
-                .count();
-            if open > 0 {
-                self.tally.raise(Code::HintUnclosed, "");
-            }
-            self.stack.truncate(i);
+    /// Closes the element at `loc`.
+    fn close(&mut self, loc: Location) {
+        if let Some(i) = self.stack.iter().rposition(|o| o.key == Key::Elem(loc)) {
+            self.truncate(i, true);
         }
     }
 
-    /// Closes the quill bracket `kind` opened under the innermost open
-    /// element; a close with no such open is dropped.
-    fn close_hint(&mut self, kind: Bracket) {
+    /// Closes everything open from `i` up. Brackets an element's end cuts
+    /// wait for a close marker right after it, since Typst tags an element
+    /// before the zero-width markers that trail it.
+    fn truncate(&mut self, i: usize, end: bool) {
+        let above: Vec<Bracket> = self.stack[i + 1..]
+            .iter()
+            .filter_map(|o| match o.key {
+                Key::Bracket(k) => Some(k),
+                Key::Elem(_) => None,
+            })
+            .collect();
+        let clean = above.len() == self.stack.len() - i - 1;
+        if end && clean {
+            self.flush_cut();
+            self.cut = above;
+        } else if above.iter().any(|k| k.quill()) {
+            self.tally.raise(Code::HintUnclosed, "");
+        }
+        self.stack.truncate(i);
+    }
+
+    /// Raises the notice for quill brackets an element's end cut that no
+    /// close marker right after it claimed.
+    fn flush_cut(&mut self) {
+        if self.cut.drain(..).any(|k| k.quill()) {
+            self.tally.raise(Code::HintUnclosed, "");
+        }
+    }
+
+    /// Typst tags an element after the zero-width markers that lead it, so a
+    /// bracket whose open marker leads an element and whose close falls
+    /// inside it is read as opened inside it: the element takes the
+    /// bracket's place, and the bracket takes what the element holds so
+    /// far. The bracket's stack index after the move, when the bracket at
+    /// `i` is such a one.
+    fn lead_in(&mut self, i: usize) -> Option<usize> {
+        let Open {
+            key: Key::Bracket(_),
+            node: Some(b),
+            ..
+        } = self.stack[i]
+        else {
+            return None;
+        };
+        let Some(Open {
+            key: Key::Elem(_),
+            node: Some(e),
+            ..
+        }) = self.stack.get(i + 1).copied()
+        else {
+            return None;
+        };
+        if self.out.nodes[b].children != [Child::Node(e)] {
+            return None;
+        }
+        let parent = self.out.nodes[b].parent.expect("a bracket has a parent");
+        let inner = std::mem::take(&mut self.out.nodes[e].children);
+        for c in &inner {
+            match c {
+                Child::Node(n) => self.out.nodes[*n].parent = Some(b),
+                Child::Item(r) => self.out.pages[r.page as usize].items[r.index as usize].node = b,
+            }
+        }
+        self.out.nodes[b].children = inner;
+        self.out.nodes[b].parent = Some(e);
+        self.out.nodes[e].children = vec![Child::Node(b)];
+        self.out.nodes[e].parent = Some(parent);
+        for c in &mut self.out.nodes[parent].children {
+            if *c == Child::Node(b) {
+                *c = Child::Node(e);
+            }
+        }
+        let open = self.stack.remove(i);
+        self.stack.insert(i + 1, open);
+        Some(i + 1)
+    }
+
+    /// Closes the bracket `kind` opened under the innermost open element,
+    /// or leading it; a close with no such open is dropped.
+    fn close_bracket(&mut self, kind: Bracket) {
+        if self.cut.last() == Some(&kind) {
+            self.cut.pop();
+            return;
+        }
         for i in (0..self.stack.len()).rev() {
             match self.stack[i].key {
-                Key::Bracket(k) if k == kind => {
-                    self.stack.truncate(i);
+                Key::Bracket(k) if k == kind => return self.truncate(i, false),
+                Key::Elem(_) => {
+                    if let Some(b) = i
+                        .checked_sub(1)
+                        .filter(|&b| self.stack[b].key == Key::Bracket(kind))
+                    {
+                        let at = self.lead_in(b).unwrap_or(b);
+                        self.truncate(at, false);
+                    }
                     return;
                 }
-                Key::Elem(_) => return,
                 Key::Bracket(_) => {}
             }
         }
@@ -590,7 +676,7 @@ impl Reader<'_> {
                         self.stack = self.saved.remove(i).1;
                         self.saved.truncate(i);
                     } else {
-                        self.close(Key::Elem(*loc));
+                        self.close(*loc);
                     }
                 }
                 FrameItem::Text(text) => {
@@ -790,6 +876,7 @@ impl Reader<'_> {
             return;
         }
         let Some(loc) = elem.location() else { return };
+        self.flush_cut();
         if let Some(artifact) = elem.to_packed::<ArtifactElem>() {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,
@@ -883,34 +970,7 @@ impl Reader<'_> {
             self.push(Key::Elem(loc), None, false);
             return;
         }
-        let label = match self.stack.last() {
-            Some(Open {
-                key: Key::Bracket(Bracket::Label),
-                node: Some(n),
-                ..
-            }) if matches!(kind, NodeKind::Par { .. })
-                && self.out.nodes[*n].children.is_empty() =>
-            {
-                self.stack.pop()
-            }
-            _ => None,
-        };
         let node = self.add_node(kind);
-        if let Some(open) = label {
-            // Typst tags a paragraph after the inline tags it starts with, so a
-            // label that opens a paragraph moves inside it.
-            let n = open.node.expect("a label node");
-            let parent = self.out.nodes[n].parent.expect("a parent");
-            self.out.nodes[parent]
-                .children
-                .retain(|c| *c != Child::Node(n));
-            self.out.nodes[n].parent = Some(node);
-            self.out.nodes[node].children.push(Child::Node(n));
-            self.by_loc.insert(loc, node);
-            self.push(Key::Elem(loc), Some(node), false);
-            self.stack.push(open);
-            return;
-        }
         let sizing = elem
             .to_packed::<TableElem>()
             .map(|t| t.columns.get_ref(StyleChain::default()).0.to_vec())
@@ -1100,7 +1160,7 @@ impl Reader<'_> {
             "list" | "label" | "role" | "layout" | "chrome" => {
                 let kind = Bracket::named(hint.as_str()).expect("a quill bracket");
                 if close {
-                    self.close_hint(kind);
+                    self.close_bracket(kind);
                     return;
                 }
                 let size = self.text_size();
@@ -1178,7 +1238,7 @@ impl Reader<'_> {
             "repeat" => {
                 let entry = self.toc_entry();
                 if close {
-                    self.close(Key::Bracket(Bracket::Repeat));
+                    self.close_bracket(Bracket::Repeat);
                     self.toc_led = entry.map(|e| (e, None));
                     return;
                 }
@@ -1189,9 +1249,10 @@ impl Reader<'_> {
                 self.push(Key::Bracket(Bracket::Repeat), node, false);
             }
             "block" | "align" | "columns" | "box" => {
-                let key = Key::Bracket(Bracket::named(hint.as_str()).expect("a probe bracket"));
+                let bracket = Bracket::named(hint.as_str()).expect("a probe bracket");
+                let key = Key::Bracket(bracket);
                 if close {
-                    self.close(key);
+                    self.close_bracket(bracket);
                     return;
                 }
                 let kind = match hint.as_str() {
@@ -1839,6 +1900,7 @@ fn form_lines(doc: &mut LayoutDoc) {
         // Each line's main size, and whether an item that is not raised or
         // lowered set its baseline.
         let mut mains: Vec<(f64, bool)> = Vec::new();
+        let mut lead: Vec<ItemRef> = Vec::new();
         for r in items {
             match &doc.item(r).kind {
                 ItemKind::Text(t) => {
@@ -1909,18 +1971,22 @@ fn form_lines(doc: &mut LayoutDoc) {
                         }
                     }
                 }
-                ItemKind::Mark(m) => {
-                    if let Some(l) = lines.last_mut() {
+                ItemKind::Mark(m) => match lines.last_mut() {
+                    Some(l) => {
                         if matches!(m, PointHint::Br) {
                             l.end = LineEnd::Forced;
                         }
                         l.items.push(r);
                     }
-                }
+                    None => lead.push(r),
+                },
                 _ => {}
             }
         }
         let rtl = base_rtl(doc, id);
+        if let Some(l) = lines.first_mut() {
+            l.items.splice(0..0, lead);
+        }
         for l in &mut lines {
             l.rtl = rtl;
             logical_order(doc, l);
