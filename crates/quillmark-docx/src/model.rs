@@ -15,7 +15,7 @@ pub type Emu = i64;
 /// A whole Word document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Document {
-    /// At least one. The last section's properties close the body.
+    /// The last section's properties close the body.
     pub sections: Vec<Section>,
     pub headers: Vec<Blocks>,
     pub footers: Vec<Blocks>,
