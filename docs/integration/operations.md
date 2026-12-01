@@ -45,7 +45,7 @@ A document is data. Its text reaches a plate escaped, never as Typst code, and i
 
 A quill is code. A plate is a Typst program, and an acroform quill's `form.pdf` is parsed in full; `quill_from_path` skips symlinks in a directory, refuses any file over 50 MiB, and caps neither file count nor total size. A `.quill` bundle carries its own budget, 2048 entries, 32 MiB a file and 64 MiB in all, spent off the sizes it declares before anything inflates. Load a quill from someone you do not trust inside the same bounded worker as its renders.
 
-SVG output keeps links as live `href`s. A Markdown link in a body or rich-text field whose scheme is `javascript:`, `vbscript:`, `data:` or `file:` renders as its text alone. A plate that links a field value itself (`#link(..)`) passes it through as written, so that plate vets the value. An SVG placed inline in a page is the page's markup: show SVG from untrusted documents through `<img>`, or sanitize it first.
+SVG output keeps links as live `href`s. A Markdown link in a body or rich-text field renders as its text alone unless its target is an `http`, `https`, `mailto` or `tel` URL or names no scheme, as a fragment or relative reference does. A plate that links a field value itself (`#link(..)`) passes it through as written to the PDF and SVG, so that plate vets the value; the Word file holds the same rule for every link. An SVG placed inline in a page is the page's markup: show SVG from untrusted documents through `<img>`, or sanitize it first.
 
 ## Failure modes
 

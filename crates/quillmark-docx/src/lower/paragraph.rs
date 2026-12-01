@@ -59,24 +59,6 @@ pub(super) fn style_of(doc: &LayoutDoc, n: NodeId) -> Option<ParStyle> {
     }
 }
 
-/// Whether `url` names a scheme a viewer may run or read locally rather than
-/// navigate to, read past the whitespace and controls a browser strips: the
-/// set the Typst backend renders as text alone.
-pub(super) fn unsafe_link(url: &str) -> bool {
-    let head: String = url
-        .chars()
-        .filter(|c| !c.is_whitespace() && !c.is_control())
-        .take_while(|c| !matches!(c, '/' | '?' | '#'))
-        .collect();
-    let Some((scheme, _)) = head.split_once(':') else {
-        return false;
-    };
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "javascript" | "vbscript" | "file" | "data"
-    )
-}
-
 /// The Word face for a Typst family: a metric-compatible clone a Word
 /// machine has, else the face the quill's `font` hint names, else the family
 /// itself.
@@ -642,7 +624,9 @@ impl<'a> Lower<'a> {
                             ));
                         }
                         let link = chain.iter().find_map(|k| match k {
-                            NodeKind::Link { url } if !unsafe_link(url) => Some(url.clone()),
+                            NodeKind::Link { url } if crate::link::carried(url) => {
+                                Some(url.clone())
+                            }
                             _ => None,
                         });
                         let number = ctx.page_number.and_then(|p| {

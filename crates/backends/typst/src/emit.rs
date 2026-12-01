@@ -1102,28 +1102,13 @@ fn font_runs(
     runs
 }
 
-/// Whether `url` names a scheme a viewer may run or read locally rather than
-/// navigate to (markdown-it's `validateLink` set), read past the whitespace and
-/// controls a browser strips, or holds a character XML 1.0 cannot carry (a C0
-/// control but tab, LF and CR; U+FFFE; U+FFFF). Such a link renders as its
-/// text alone, since SVG output keeps a link target as a live `href`.
+/// Whether `url` is a target no export carries as a link
+/// ([`quillmark_docx::link::carried`]), or holds a character XML 1.0 cannot
+/// carry (a C0 control but tab, LF and CR; U+FFFE; U+FFFF). Such a link renders
+/// as its text alone, since SVG output keeps a link target as a live `href`.
 fn unsafe_link(url: &str) -> bool {
     let unencodable = |c: char| matches!(c, '\0'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}');
-    if url.contains(unencodable) {
-        return true;
-    }
-    let head: String = url
-        .chars()
-        .filter(|c| !c.is_whitespace() && !c.is_control())
-        .take_while(|c| !matches!(c, '/' | '?' | '#'))
-        .collect();
-    let Some((scheme, _)) = head.split_once(':') else {
-        return false;
-    };
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "javascript" | "vbscript" | "file" | "data"
-    )
+    url.contains(unencodable) || !quillmark_docx::link::carried(url)
 }
 
 /// One run of a mark sweep: the atomic `#raw(..)` code span starting at `pos`,
@@ -2233,14 +2218,12 @@ mod tests {
     }
 
     #[test]
-    fn script_scheme_links_render_as_text() {
+    fn links_no_export_carries_render_as_text() {
         for url in [
             "javascript:alert(1)",
-            " JavaScript:x",
-            "java\tscript:x",
-            "vbscript:x",
-            "data:text/html,x",
             "file:///etc/passwd",
+            "search-ms:query=x",
+            "ms-word:ofe|u|http://evil/x.docx",
         ] {
             let out = emit_marked(
                 "abc",
@@ -2252,6 +2235,7 @@ mod tests {
         for url in [
             "https://example.com",
             "mailto:a@b.c",
+            "tel:+15551234567",
             "#anchor",
             "data/notes.txt",
             "https://e.com/?a=1&b=2",

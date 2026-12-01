@@ -21,6 +21,7 @@
 //! [`notice::Code`] names are the contract, as every diagnostic code is.
 
 pub mod layout;
+pub mod link;
 pub mod lower;
 pub mod model;
 pub mod notice;

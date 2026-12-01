@@ -115,8 +115,8 @@ impl Code {
                  stays as printed text"
             ),
             Code::LinkScript => format!(
-                "{n} link(s) to a javascript:, vbscript:, data: or file: target are carried as \
-                 plain text"
+                "{n} link(s) to a target other than an http, https, mailto or tel URL or a \
+                 relative one are carried as plain text"
             ),
             Code::UnstructuredText => format!(
                 "{n} line(s) of text that no element tags are set as a paragraph each, as printed"

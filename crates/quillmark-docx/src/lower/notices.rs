@@ -5,7 +5,6 @@ use crate::layout::{BracketHint, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
 use super::tables::tabbed_hint;
 
 use super::Lower;
-use super::paragraph::unsafe_link;
 use crate::notice::Code;
 
 impl<'a> Lower<'a> {
@@ -23,11 +22,11 @@ impl<'a> Lower<'a> {
     }
 }
 
-/// The links whose target is unsafe to keep.
+/// The links whose target is not carried.
 fn unsafe_links(doc: &LayoutDoc) -> usize {
     doc.nodes
         .iter()
-        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if unsafe_link(url)))
+        .filter(|n| matches!(&n.kind, NodeKind::Link { url } if !crate::link::carried(url)))
         .count()
 }
 
