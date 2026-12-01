@@ -188,6 +188,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 </TabItem>
 </Tabs>
 
+## 4. Get a Word file
+
+Every quill on the Typst backend also renders to Word, with no change to the
+quill, for someone who keeps editing the document there:
+
+- CLI: `quillmark render my_quill document.md -o document.docx`
+- Python: `OutputFormat.DOCX`
+- JavaScript: `{ format: "docx" }`
+- Rust: `OutputFormat::Docx`
+
+Headings, lists, tables, footnotes, links and equations arrive as Word's own.
+What Word gets only as a picture or as frozen text, such as a gradient,
+raises a `docx::` warning in the result, so nothing is left out unannounced.
+[Word](../quills/typst-backend.md#word) says what carries over.
+
 ## Next
 
 - Get something wrong on purpose: misspell `title`, or drop the `$` from

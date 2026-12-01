@@ -13,7 +13,7 @@ Quillmark is one Rust library with two published bindings. Each package's README
 | JavaScript | `@quillmark/wasm` on npm | [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md) |
 | Rust | `quillmark` on crates.io | [docs.rs](https://docs.rs/quillmark) |
 
-The [Quickstart](../getting-started/quickstart.mdx) renders a first PDF from each. Three objects carry every integration:
+The [Quickstart](../getting-started/quickstart.mdx) renders a first PDF from each, and the same call with `docx` renders a [Word file](../quills/typst-backend.md#word). Three objects carry every integration:
 
 - **`Engine`** renders. It holds no quills, and one engine serves a whole process.
 - **`Quill`** is a loaded quill: its schema, its layout and its assets. Load it once and share it.
