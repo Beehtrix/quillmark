@@ -14,8 +14,8 @@ use typst::foundations::NativeElement;
 use typst::foundations::{Packed, ShowSet, StyleChain};
 use typst::introspection::{Counter, Introspector, Locator};
 use typst::layout::FixedAlignment;
-use typst::math::EquationElem;
 use typst::math::ir::{FencedBody, MathComponent, MathItem, MathKind, Position, resolve_equation};
+use typst::math::{EquationElem, LeftRightAlternator};
 use typst::routines::Arenas;
 use typst::syntax::Span;
 use typst::utils::Protected;
@@ -70,7 +70,9 @@ fn merged(row: Vec<Math>) -> Vec<Math> {
     let mut out: Vec<Math> = Vec::with_capacity(row.len());
     for m in row {
         match (out.last_mut(), m) {
-            (Some(Math::Run(a)), Math::Run(b)) => a.push_str(&b),
+            (Some(Math::Run(a)), Math::Run(b)) | (Some(Math::Text(a)), Math::Text(b)) => {
+                a.push_str(&b)
+            }
             (_, m) => out.push(m),
         }
     }
@@ -81,13 +83,7 @@ fn items(list: &[MathItem], out: &mut Vec<Math>) -> Option<()> {
     let mut i = 0;
     while i < list.len() {
         if let Some((chr, sub, sup, beside)) = nary(&list[i])? {
-            let next = list[i + 1..].iter().position(|m| {
-                !matches!(
-                    m,
-                    MathItem::Space | MathItem::Spacing(..) | MathItem::Tag(_)
-                )
-            });
-            let body = match next {
+            let body = match argument(&list[i + 1..]) {
                 Some(n) => {
                     i += 1 + n;
                     row(&list[i])?
@@ -101,12 +97,70 @@ fn items(list: &[MathItem], out: &mut Vec<Math>) -> Option<()> {
                 beside,
                 body,
             });
+        } else if let Some(n) = operator_name(&list[i])
+            .then(|| argument(&list[i + 1..]))
+            .flatten()
+        {
+            let mut name = Vec::new();
+            item(&list[i], &mut name)?;
+            i += 1 + n;
+            let body = row(&list[i])?;
+            out.push(Math::Func {
+                name: merged(name),
+                body,
+            });
+        } else if matches!(list[i], MathItem::Space)
+            && (matches!(out.last(), Some(Math::Text(_))) || list.get(i + 1).is_some_and(text_item))
+        {
+            out.push(Math::Text(" ".into()));
         } else {
             item(&list[i], out)?;
         }
         i += 1;
     }
     Some(())
+}
+
+/// Where in `rest` the item a function name or large operator applies to
+/// is: the first that is not space.
+fn argument(rest: &[MathItem]) -> Option<usize> {
+    rest.iter().position(|m| {
+        !matches!(
+            m,
+            MathItem::Space | MathItem::Spacing(..) | MathItem::Tag(_)
+        )
+    })
+}
+
+/// Whether `m` is ordinary text, which Word sets with no space around it.
+fn text_item(m: &MathItem) -> bool {
+    matches!(
+        m,
+        MathItem::Component(MathComponent {
+            kind: MathKind::Text(_),
+            props,
+            ..
+        }) if props.class() != MathClass::Large
+    )
+}
+
+/// Whether `m` is a function name such as `sin` or `lim`, with or without
+/// limits, which Word spaces from its argument only as a function.
+fn operator_name(m: &MathItem) -> bool {
+    let MathItem::Component(c) = m else {
+        return false;
+    };
+    match &c.kind {
+        MathKind::Text(_) => c.props.class() == MathClass::Large,
+        MathKind::Scripts(s) => {
+            s.top_left.is_none()
+                && s.bottom_left.is_none()
+                && s.top_right.is_none()
+                && s.bottom_right.is_none()
+                && operator_name(&s.base)
+        }
+        _ => false,
+    }
 }
 
 type Nary = (String, Option<Vec<Math>>, Option<Vec<Math>>, bool);
@@ -319,7 +373,10 @@ fn component(c: &MathComponent, out: &mut Vec<Math>) -> Option<()> {
                             (0..n).map(move |i| (i, n))
                         })
                         .map(|(i, n)| match t.align {
-                            _ if n > 1 => aligned(i),
+                            _ if n > 1 && t.alternator == LeftRightAlternator::Right => aligned(i),
+                            _ if n > 1 && t.alternator == LeftRightAlternator::Left => {
+                                aligned(i + 1)
+                            }
                             FixedAlignment::Start => ColumnAlign::Left,
                             FixedAlignment::End => ColumnAlign::Right,
                             FixedAlignment::Center => ColumnAlign::Center,
