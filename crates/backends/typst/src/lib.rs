@@ -15,6 +15,7 @@ mod error_mapping;
 mod families;
 mod glyphs;
 mod library;
+mod links;
 mod tags;
 mod tex;
 
