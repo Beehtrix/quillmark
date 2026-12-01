@@ -196,6 +196,8 @@ impl Reader<'_> {
                         let node = self.add_node(kind);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
+                        } else if boxed {
+                            self.boxes.insert(node, self.depth);
                         }
                         let painted = !matches!(get("fill"), Value::None)
                             || !matches!(get("stroke"), Value::None | Value::Dict(_));

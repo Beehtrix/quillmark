@@ -1315,6 +1315,22 @@ fn a_paragraph_in_a_pages_second_column_is_indented_from_that_column() {
 }
 
 #[test]
+fn a_boxs_paragraphs_are_lines_of_the_paragraph_around_it() {
+    for plate in [
+        "#stack(spacing: 4pt, box[Title\n\nSubtitle], [Author])\n",
+        "Before #box[Title\n\nSubtitle] after.\n",
+    ] {
+        let w = render(&format!("{PAGE}{plate}"));
+        assert!(!w.has("docx::ink_dropped"), "{plate}: {:?}", w.codes);
+        let text = w.texts().concat();
+        assert!(
+            text.contains("Title") && text.contains("Subtitle"),
+            "{plate}: {text}"
+        );
+    }
+}
+
+#[test]
 fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
     let w = render(&format!(
         "{PAGE}= Scope <scope>\n\nAs #link(<scope>)[the scope] says, and #link(\"https://example.com\")[the site].\n"
