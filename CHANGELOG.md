@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.145.1 - 2026-12-02
+
+Word export keeps a see-through fill or stroke see-through, and a heading a show rule sets inside a block keeps its Word heading style, so it stays in the navigation pane and a table of contents.
+
+- fix(docx): keep a shape's see-through fill and stroke as DrawingML alpha (#2639)
+- fix(docx): a heading a show rule sets in a block keeps its Heading style (#2639)
+- docs: a runnable npm usage example, absolute links in the registry READMEs, an issue form for Word export from Typst, and `adopt` among quillkit's verbs (#2638, #2640)
+
 ## v0.145.0 - 2026-12-02
 
 Upgrade path: [0.144 → 0.145](docs/migrations/0.144-to-0.145.md). The native `quillmark` CLI keeps `render` and `check`, in the grammar quillkit shares: `validate` is `check <quill>`, `schema`, `info`, `pack` and `workspace` leave the command line for the library API, `render` with no document renders the quill's example, an `-o` whose extension names no format needs `-f`, a file given as the quill that is not a `.quill` bundle is refused, and a wrong invocation exits `2`. Word export keeps what a template prints where it differs from what Quillmark reads: an equation a show rule renumbers or rewrites, as the `equate` package does, is a picture, and a placed picture that text is set over sits behind that text, and a paragraph that breaks into the next column stays in its column.
