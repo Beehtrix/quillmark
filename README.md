@@ -13,6 +13,15 @@
 
 Quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and Quillmark validates each document against its quill and renders it to PDF, SVG, PNG, or Word.
 
+Have a Typst project? Run these in its directory to make it a quill and render it as a Word file:
+
+```bash
+npx quillkit adopt main.typ
+npx quillkit render -o paper.docx
+```
+
+`adopt` keeps the project as written and lays in it what it reaches beyond itself: each `@preview` package it imports, and the Typst fonts it sets text in. [Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#adopting-a-typst-project) says more.
+
 <p>
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
