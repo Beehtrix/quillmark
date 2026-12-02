@@ -619,8 +619,8 @@ impl Engine {
 
     /// The files Typst's own tooling needs to compile `quill`'s plate against
     /// `doc`'s data on `today`, with this engine's font library under `fonts/`:
-    /// `typst watch --root <quill> --package-path <dir>/packages --font-path
-    /// <dir>/fonts`. Under `standalone` the quill's own files are laid beside
+    /// `typst watch --root QUILL --package-path DIR/packages --font-path
+    /// DIR/fonts`. Under `standalone` the quill's own files are laid beside
     /// them, so the directory compiles with Typst alone. Throws
     /// `typst::wrong_backend` for a quill of another backend, and each plate
     /// refusal a render raises.
