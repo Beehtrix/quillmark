@@ -2,11 +2,11 @@
 
 ## v0.145.1 - 2026-12-02
 
-- fix(docx): a heading a show rule sets in a block keeps its Heading style
-- docs(quillkit): list adopt among the verbs
-- fix(docx): keep a shape's see-through fill and stroke as DrawingML alpha
-- docs: a runnable npm usage example, and absolute links in registry READMEs
-- chore(github): an issue form for Word export from Typst
+Word export keeps a see-through fill or stroke see-through, and a heading a show rule sets inside a block keeps its Word heading style, so it stays in the navigation pane and a table of contents.
+
+- fix(docx): keep a shape's see-through fill and stroke as DrawingML alpha (#2639)
+- fix(docx): a heading a show rule sets in a block keeps its Heading style (#2639)
+- docs: a runnable npm usage example, absolute links in the registry READMEs, an issue form for Word export from Typst, and `adopt` among quillkit's verbs (#2638, #2640)
 
 ## v0.145.0 - 2026-12-02
 
