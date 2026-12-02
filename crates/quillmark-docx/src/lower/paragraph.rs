@@ -148,6 +148,36 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// The level of the heading paragraph `n` is set as, and whether it is
+    /// outlined: its own, or that of the heading that holds it where `n` is
+    /// the one paragraph in that heading that prints text. A show rule that
+    /// sets a heading inside a block leaves the heading tag around the
+    /// block's paragraph.
+    fn heading_of(&self, n: NodeId) -> Option<(u8, bool)> {
+        let h = self
+            .doc
+            .ancestor(n, |k| matches!(k, NodeKind::Heading { .. }))?;
+        let NodeKind::Heading {
+            level, outlined, ..
+        } = *self.kind(h)
+        else {
+            return None;
+        };
+        let prints = |m: &NodeId| {
+            self.kind(*m).forms_paragraph()
+                && self.doc.nodes[*m]
+                    .lines
+                    .iter()
+                    .flat_map(|l| &l.items)
+                    .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Text(_)))
+        };
+        let sole = || {
+            let mut printing = self.doc.subtree(h).into_iter().filter(prints);
+            printing.next() == Some(n) && printing.next().is_none()
+        };
+        (h == n || sole()).then_some((level, outlined))
+    }
+
     /// Whether a wrapped line among `lines` holds justified text.
     fn justified(&self, lines: &[crate::layout::Line]) -> bool {
         lines
@@ -275,10 +305,7 @@ impl<'a> Lower<'a> {
                 props.indent = Some(Indent { left, right, first });
             }
         }
-        if let NodeKind::Heading {
-            level, outlined, ..
-        } = kind
-        {
+        if let Some((level, outlined)) = self.heading_of(n) {
             let level = level.clamp(1, 9);
             props.style = Some(if outlined {
                 self.headings.insert(level);
