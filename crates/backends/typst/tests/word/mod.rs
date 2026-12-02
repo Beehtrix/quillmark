@@ -105,6 +105,8 @@ pub struct Drawing {
     pub x: Option<(String, i64)>,
     pub y: Option<(String, i64)>,
     pub z: Option<i64>,
+    /// Anchored behind the text rather than in front of it.
+    pub behind: bool,
     pub width: i64,
     pub height: i64,
     pub descr: Option<String>,
@@ -528,6 +530,7 @@ fn drawing(d: roxmltree::Node) -> Drawing {
         z: anchor
             .and_then(|a| a.attribute("relativeHeight"))
             .and_then(|v| v.parse().ok()),
+        behind: anchor.and_then(|a| a.attribute("behindDoc")) == Some("1"),
         width: dim("cx"),
         height: dim("cy"),
         descr: d

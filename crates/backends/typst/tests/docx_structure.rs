@@ -2359,3 +2359,20 @@ fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
     assert!(office_math(&w).is_empty(), "{:?}", office_math(&w));
     assert!(w.has("docx::rasterized"), "{:?}", w.codes);
 }
+
+#[test]
+fn a_placed_picture_painted_under_later_text_lies_behind_it() {
+    let w = render(&format!(
+        "{PAGE}#place(polygon(fill: red, (0pt, 0pt), (240pt, 0pt), (120pt, 200pt)))\n\
+         #place(right + bottom, polygon(fill: blue, (0pt, 0pt), (20pt, 0pt), (10pt, 20pt)))\n\
+         Over the triangle.\n"
+    ));
+    let behind: Vec<bool> = w
+        .body_drawings()
+        .into_iter()
+        .filter(|(_, d)| d.anchored)
+        .map(|(_, d)| d.behind)
+        .collect();
+    assert_eq!(behind, [true, false], "{:?}", w.body_drawings());
+    assert!(w.texts().iter().any(|t| t == "Over the triangle."));
+}
