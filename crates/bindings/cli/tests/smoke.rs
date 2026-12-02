@@ -43,10 +43,10 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
         ("validate", "quillmark check"),
-        ("info", "quillkit schema"),
-        ("schema", "quillkit schema"),
-        ("pack", "quillkit pack"),
-        ("workspace", "quillkit export"),
+        ("info", "quill.schema"),
+        ("schema", "quill.schema"),
+        ("pack", "quill.toBundle()"),
+        ("workspace", "engine.typstWorkspace()"),
     ] {
         let out = run(&[verb, quill.to_str().unwrap()]);
         let stderr = String::from_utf8_lossy(&out.stderr);
