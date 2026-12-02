@@ -28,6 +28,8 @@
 		{ "args": ["render", "letter", "-f", "png", "-o", "x.pdf"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "good.md", "--blank"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "--seed"], "exit": 2, "ok": false, "files": [] },
+		{ "args": ["render", "letter", "--nonesuch"], "exit": 2, "ok": false, "files": [] },
+		{ "args": ["validate", "letter"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["check", "letter"], "exit": 0, "ok": true, "files": [] },
 		{ "args": ["check", "broken"], "exit": 1, "ok": false, "files": [] },
 		{ "args": ["check", "letter", "good.md"], "exit": 0, "ok": true, "files": [] },

@@ -46,15 +46,22 @@ const GONE: &[(&str, &str)] = &[
 
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
+    let json = argv.iter().any(|arg| arg == "--json");
     if let Some((verb, instead)) = argv
         .get(1)
         .and_then(|verb| GONE.iter().find(|(gone, _)| gone == verb))
     {
-        eprintln!("[ERROR] quillmark {verb} is gone: {instead}");
-        process::exit(2);
+        refuse(json, format!("quillmark {verb} is gone: {instead}"));
     }
-    let json = argv.iter().any(|arg| arg == "--json");
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) if json && e.use_stderr() => {
+            let text = e.to_string();
+            let first = text.lines().next().unwrap_or_default();
+            refuse(json, first.trim_start_matches("error: ").to_string())
+        }
+        Err(e) => e.exit(),
+    };
 
     let result = match cli.command {
         Commands::Render(args) => commands::render::execute(args),
@@ -77,4 +84,23 @@ fn main() {
         }
         process::exit(e.exit_code());
     }
+}
+
+/// A wrong invocation, reported as one and exiting 2.
+fn refuse(json: bool, message: String) -> ! {
+    let e = errors::CliError::InvalidArgument(message);
+    if json {
+        output::print_report(&quillmark::Report {
+            ok: false,
+            diagnostics: e
+                .diagnostics()
+                .iter()
+                .map(quillmark::ReportDiagnostic::from)
+                .collect(),
+            ..quillmark::Report::default()
+        });
+    } else {
+        errors::print_cli_error(&e);
+    }
+    process::exit(2);
 }
