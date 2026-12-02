@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.145.1 - 2026-12-02
+
+- fix(docx): a heading a show rule sets in a block keeps its Heading style
+- docs(quillkit): list adopt among the verbs
+- fix(docx): keep a shape's see-through fill and stroke as DrawingML alpha
+- docs: a runnable npm usage example, and absolute links in registry READMEs
+- chore(github): an issue form for Word export from Typst
+
 ## v0.145.0 - 2026-12-02
 
 Upgrade path: [0.144 → 0.145](docs/migrations/0.144-to-0.145.md). The native `quillmark` CLI keeps `render` and `check`, in the grammar quillkit shares: `validate` is `check <quill>`, `schema`, `info`, `pack` and `workspace` leave the command line for the library API, `render` with no document renders the quill's example, an `-o` whose extension names no format needs `-f`, a file given as the quill that is not a `.quill` bundle is refused, and a wrong invocation exits `2`. Word export keeps what a template prints where it differs from what Quillmark reads: an equation a show rule renumbers or rewrites, as the `equate` package does, is a picture, and a placed picture that text is set over sits behind that text, and a paragraph that breaks into the next column stays in its column.
