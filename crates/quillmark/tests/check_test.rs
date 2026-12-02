@@ -1,6 +1,8 @@
 //! `Engine::check`, the one verdict every shell that checks a quill reports, and
 //! `Engine::typst_workspace`, the export the CLI shells hand a Typst user.
 
+#![cfg(feature = "typst")]
+
 use quillmark::{Engine, Severity};
 
 mod common;
