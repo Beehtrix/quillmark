@@ -47,9 +47,9 @@ Each command and its options are in the [CLI reference](https://quillmark.dev/cl
 
 ## Links
 
-- [CLI reference](../../../docs/cli/reference.md)
+- [CLI reference](https://quillmark.dev/cli/reference/)
 - [Changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) and [releases](https://github.com/birdorbs/quillmark/releases)
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](../../../LICENSE).
+Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/birdorbs/quillmark/blob/main/LICENSE).
