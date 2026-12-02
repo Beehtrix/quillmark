@@ -1,8 +1,10 @@
-use crate::commands::load_quill;
+use crate::commands::{Refused, load_quill, render_date};
 use crate::errors::{CliError, Result};
+use crate::output::print_report;
 use clap::Parser;
 use quillmark::{
-    DOCUMENT_FILE, Diagnostic, Document, Engine, FieldCoverage, Quill, RenderOptions, Severity,
+    DOCUMENT_FILE, Diagnostic, Document, Engine, FieldCoverage, Quill, RenderOptions, Report,
+    ReportDiagnostic, Severity,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,8 +15,9 @@ pub struct CheckArgs {
     #[arg(value_name = "QUILL_PATH")]
     quill: PathBuf,
 
-    /// Markdown documents to check against the quill
-    #[arg(value_name = "MARKDOWN_FILE", required = true)]
+    /// Markdown documents to check against the quill; without one, the quill
+    /// itself is checked
+    #[arg(value_name = "MARKDOWN_FILE")]
     markdown_files: Vec<PathBuf>,
 
     /// Exit 1 on any warning, not only on an error
@@ -25,19 +28,38 @@ pub struct CheckArgs {
     /// reaches, and those only an enclosing field's region reaches
     #[arg(long)]
     regions: bool,
+
+    /// Print one JSON report on stdout and nothing else
+    #[arg(long)]
+    json: bool,
+
+    #[command(flatten)]
+    gone: Refused,
 }
 
 pub fn execute(args: CheckArgs) -> Result<()> {
+    args.gone.refuse()?;
+    if args.regions && args.markdown_files.is_empty() {
+        return Err(CliError::InvalidArgument(
+            "--regions checks documents: name one".to_string(),
+        ));
+    }
     let quill = load_quill(&args.quill)?;
+    if args.markdown_files.is_empty() {
+        return check_quill(&args, &quill);
+    }
 
     let (mut errors, mut warnings) = (0, 0);
+    let mut drawn: Vec<Diagnostic> = Vec::new();
     for path in &args.markdown_files {
         let (mut diagnostics, document) = check_document(&quill, path);
         let clean = !diagnostics.iter().any(|d| d.severity == Severity::Error);
         if let (true, true, Some(document)) = (args.regions, clean, document) {
             match coverage(&quill, &document) {
                 Ok((coverage, rendered)) => {
-                    print_coverage(path, &coverage);
+                    if !args.json {
+                        print_coverage(path, &coverage);
+                    }
                     let fresh: Vec<Diagnostic> = rendered
                         .into_iter()
                         .filter(|w| {
@@ -51,28 +73,69 @@ pub fn execute(args: CheckArgs) -> Result<()> {
                 Err(failure) => diagnostics.extend(failure),
             }
         }
-        if diagnostics.is_empty() {
-            continue;
-        }
-        eprintln!("{}", path.display());
         for diag in &diagnostics {
             match diag.severity {
                 Severity::Error => errors += 1,
                 Severity::Warning => warnings += 1,
             }
-            eprintln!("{}", diag.fmt_pretty());
         }
+        if !args.json && !diagnostics.is_empty() {
+            eprintln!("{}", path.display());
+            for diag in &diagnostics {
+                eprintln!("{}", diag.fmt_pretty());
+            }
+        }
+        drawn.extend(diagnostics);
     }
 
     let documents = args.markdown_files.len();
+    let ok = !(errors > 0 || (args.strict && warnings > 0));
+    if args.json {
+        print_report(&Report {
+            ok,
+            files: Vec::new(),
+            diagnostics: drawn.iter().map(ReportDiagnostic::from).collect(),
+            next: None,
+        });
+        return if ok { Ok(()) } else { Err(CliError::Reported) };
+    }
     let counts = format!("{errors} error(s), {warnings} warning(s) in {documents} document(s)");
-    if errors > 0 || (args.strict && warnings > 0) {
-        eprintln!("\nCheck failed: {counts}");
-        Err(CliError::Reported)
-    } else {
+    if ok {
         println!("Check passed: {counts}");
         Ok(())
+    } else {
+        eprintln!("\nCheck failed: {counts}");
+        Err(CliError::Reported)
     }
+}
+
+/// The quill alone, judged by [`Engine::check`].
+fn check_quill(args: &CheckArgs, quill: &Quill) -> Result<()> {
+    let check = Engine::new().check(quill, render_date(None));
+    let ok = check.passes(args.strict);
+    if args.json {
+        print_report(&Report {
+            ok,
+            files: Vec::new(),
+            diagnostics: check
+                .diagnostics
+                .iter()
+                .map(ReportDiagnostic::from)
+                .collect(),
+            next: None,
+        });
+    } else {
+        let label = args.quill.display();
+        if ok {
+            println!("pass  {label} ({})", check.covered.join(", "));
+        } else {
+            eprintln!("FAIL  {label}");
+        }
+        for diag in &check.diagnostics {
+            eprintln!("{}", diag.fmt_pretty());
+        }
+    }
+    if ok { Ok(()) } else { Err(CliError::Reported) }
 }
 
 /// Every diagnostic one document draws against `quill`: the bound parse's
@@ -89,7 +152,7 @@ fn check_document(quill: &Quill, path: &Path) -> (Vec<Diagnostic>, Option<Docume
                         Severity::Error,
                         format!("the document could not be read: {e}"),
                     )
-                    .with_code("cli::unreadable_document".to_string()),
+                    .with_code("check::unreadable_document".to_string()),
                 ],
                 None,
             );

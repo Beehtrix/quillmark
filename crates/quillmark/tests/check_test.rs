@@ -1,0 +1,74 @@
+//! `Engine::check`, the one verdict every shell that checks a quill reports, and
+//! `Engine::typst_workspace`, the export the CLI shells hand a Typst user.
+
+use quillmark::{Engine, Severity};
+
+mod common;
+
+const QUILL: &str = "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      to:\n        type: text\n        example: Ada\n        description: Who it is to\n";
+
+fn codes(check: &quillmark::QuillCheck) -> Vec<&str> {
+    check
+        .diagnostics
+        .iter()
+        .filter_map(|d| d.code.as_deref())
+        .collect()
+}
+
+#[test]
+fn a_sound_quill_covers_its_three_documents_and_passes() {
+    let quill = common::quill_from_files(&[("Quill.yaml", QUILL), ("plate.typ", "Hello")]);
+    let check = Engine::new().check(&quill, common::test_date());
+    assert_eq!(check.covered, ["empty", "blank", "example"]);
+    assert!(check.passes(true), "{:?}", check.diagnostics);
+}
+
+#[test]
+fn a_plate_that_fails_fails_each_canonical_document() {
+    let quill = common::quill_from_files(&[("Quill.yaml", QUILL), ("plate.typ", "#panic(\"no\")")]);
+    let check = Engine::new().check(&quill, common::test_date());
+    assert!(check.covered.is_empty());
+    assert!(codes(&check).contains(&"check::document_failed"));
+    assert!(!check.passes(false));
+}
+
+#[test]
+fn a_root_example_file_warns_and_fails_only_under_strict() {
+    let quill = common::quill_from_files(&[
+        ("Quill.yaml", QUILL),
+        ("plate.typ", "Hello"),
+        ("example.md", "---\nQUILL: letter\n---\n"),
+    ]);
+    let check = Engine::new().check(&quill, common::test_date());
+    let ignored = check
+        .diagnostics
+        .iter()
+        .find(|d| d.code.as_deref() == Some("check::example_file_ignored"))
+        .expect("the root example.md is named");
+    assert_eq!(ignored.severity, Severity::Warning);
+    assert!(check.passes(false));
+    assert!(!check.passes(true));
+}
+
+#[test]
+fn a_typst_workspace_holds_the_plate_and_a_standalone_one_its_files() {
+    let quill = common::quill_from_files(&[("Quill.yaml", QUILL), ("plate.typ", "Hello")]);
+    let doc = quill.seed_document();
+    let engine = Engine::new();
+    let date = common::test_date();
+    let ws = engine
+        .typst_workspace(&quill, &doc, date, false)
+        .expect("workspace");
+    assert_eq!(ws.plate_file, "plate.typ");
+    let standalone = engine
+        .typst_workspace(&quill, &doc, date, true)
+        .expect("standalone");
+    assert!(
+        standalone
+            .files
+            .iter()
+            .any(|(path, _)| path.ends_with("plate.typ")),
+        "{:?}",
+        standalone.files.iter().map(|(p, _)| p).collect::<Vec<_>>()
+    );
+}

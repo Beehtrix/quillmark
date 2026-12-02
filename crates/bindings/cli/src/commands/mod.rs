@@ -1,14 +1,9 @@
 pub mod check;
-pub mod info;
-pub mod pack;
 pub mod render;
-pub mod schema;
-pub mod validate;
-pub mod workspace;
 
 use crate::errors::{CliError, Result};
-use quillmark::{CalendarDate, Diagnostic, Document, Quill};
-use std::fs;
+use clap::Args;
+use quillmark::{CalendarDate, Quill};
 use std::path::{Path, PathBuf};
 
 pub fn load_quill(path: &Path) -> Result<Quill> {
@@ -41,49 +36,37 @@ pub fn render_date(pinned: Option<CalendarDate>) -> CalendarDate {
     })
 }
 
-/// `markdown` parsed against `quill`, beside its parse warnings; the quill's
-/// seeded document without one.
-pub fn read_document(
-    quill: &Quill,
-    markdown: Option<&Path>,
-) -> Result<(Document, Vec<Diagnostic>)> {
-    let Some(path) = markdown else {
-        return Ok((quill.seed_document(), Vec::new()));
-    };
-    if !path.exists() {
-        return Err(CliError::InvalidArgument(format!(
-            "Markdown file not found: {}",
-            path.display()
-        )));
-    }
-    let output = quill.parse(&std::fs::read_to_string(path)?)?;
-    Ok((output.document, output.warnings))
+/// Spellings the CLI no longer takes, parsed only to refuse each with a line
+/// naming its replacement rather than clap's bare "unexpected argument".
+#[derive(Args)]
+pub struct Refused {
+    #[arg(long, hide = true)]
+    stdout: bool,
+    #[arg(long, hide = true)]
+    quiet: bool,
+    #[arg(long, hide = true, value_name = "DATA_FILE")]
+    output_data: Option<PathBuf>,
+    #[arg(long, hide = true)]
+    seed: bool,
 }
 
-/// Whether `path` is `root` or under it. The part of `path` that does not exist
-/// yet resolves lexically against its nearest existing ancestor.
-pub fn lies_within(path: &Path, root: &Path) -> Result<bool> {
-    let root = fs::canonicalize(root)?;
-    let mut existing = std::env::current_dir()?.join(path);
-    let mut rest = Vec::new();
-    let mut resolved = loop {
-        if let Ok(canonical) = fs::canonicalize(&existing) {
-            break canonical;
-        }
-        let Some(last) = existing.components().next_back() else {
-            break PathBuf::new();
-        };
-        rest.push(last.as_os_str().to_owned());
-        if !existing.pop() {
-            break PathBuf::new();
-        }
-    };
-    for name in rest.into_iter().rev() {
-        if name == ".." {
-            resolved.pop();
-        } else {
-            resolved.push(name);
+impl Refused {
+    pub fn refuse(&self) -> Result<()> {
+        let gone = [
+            (self.stdout, "--stdout", "give -o -"),
+            (self.quiet, "--quiet", "--json prints the report alone"),
+            (
+                self.output_data.is_some(),
+                "--output-data",
+                "the compiled data is Quill::compile_data in Rust and quill.compileData in the npm package",
+            ),
+            (self.seed, "--seed", "the blank form is --blank"),
+        ];
+        match gone.into_iter().find(|(given, ..)| *given) {
+            Some((_, flag, instead)) => Err(CliError::InvalidArgument(format!(
+                "{flag} is gone: {instead}"
+            ))),
+            None => Ok(()),
         }
     }
-    Ok(resolved.starts_with(root))
 }

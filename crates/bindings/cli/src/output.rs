@@ -1,4 +1,5 @@
 use crate::errors::Result;
+use quillmark::Report;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -8,21 +9,20 @@ pub fn write_stdout(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub fn write_file(path: &Path, bytes: &[u8], announce: bool) -> Result<()> {
+pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     fs::write(path, bytes)?;
-    if announce {
-        println!("Output written to: {}", path.display());
-    }
     Ok(())
 }
 
-pub fn derive_output_path(markdown_path: &Path, format: &str) -> PathBuf {
-    let mut output = markdown_path.to_path_buf();
-    output.set_extension(format);
-    output
+/// The `--json` report, the one thing on stdout.
+pub fn print_report(report: &Report) {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(report).expect("a report serializes")
+    );
 }
 
 /// `path` with `-{page}` appended to its file stem: `out.svg` at page 2 is

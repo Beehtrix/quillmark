@@ -47,7 +47,7 @@ To write a quill of your own, start a quiver with [quillkit](https://github.com/
 
 ```bash
 npx quillkit@latest init my-quiver
-cd my-quiver && npm install && npx quillkit studio
+cd my-quiver && npm install && npx quillkit serve
 ```
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.

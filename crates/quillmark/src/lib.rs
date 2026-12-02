@@ -60,11 +60,15 @@ pub use quillmark_core::{
 
 pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};
 
+mod check;
 mod engine;
 mod load;
+mod report;
 
+pub use check::QuillCheck;
 pub use engine::Engine;
 pub use load::{quill_from_path, tree_from_path};
+pub use report::{Report, ReportDiagnostic};
 
 #[cfg(feature = "typst")]
 pub use quillmark_typst::{

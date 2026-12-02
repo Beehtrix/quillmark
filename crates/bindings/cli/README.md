@@ -13,20 +13,20 @@ Prebuilt binaries are on each [GitHub Release](https://github.com/birdorbs/quill
 ## Quick start
 
 ```bash
-# The JSON Schema an LLM writes a document against
-quillmark schema --authoring my_quill > authoring.schema.json
+# The quill itself: it loads, and its empty, blank and example documents render
+quillmark check my_quill
 
 # Render a document; output defaults to document.pdf
 quillmark render my_quill document.md
 
-# Omit the markdown file to render the quill's seeded document
-quillmark render my_quill -o preview.pdf
+# Omit the document to render the quill's example; --blank for its blank form
+quillmark render my_quill -o preview.docx
 
 # Every diagnostic a document draws; --strict fails on warnings too
 quillmark check --strict my_quill document.md
 
 # Pipe the artifact instead of writing a file
-quillmark render my_quill document.md --stdout | lpr
+quillmark render my_quill document.md -o - | lpr
 ```
 
 `my_quill` is a quill directory, the one holding `Quill.yaml`. The
@@ -36,21 +36,14 @@ quillmark render my_quill document.md --stdout | lpr
 
 Each command and its options are in the [CLI reference](https://quillmark.dev/cli/reference/):
 
-- [`render`](https://quillmark.dev/cli/reference/#render): a document through a quill into PDF, SVG, PNG or Word
-- [`check`](https://quillmark.dev/cli/reference/#check): a document's diagnostics, optionally as a CI gate
-- [`schema`](https://quillmark.dev/cli/reference/#schema): the quill's field schema, or the JSON Schema an LLM writes against
-- [`validate`](https://quillmark.dev/cli/reference/#validate): the quill itself, loaded and rendered
-- [`info`](https://quillmark.dev/cli/reference/#info): the quill's identity and counts
-- [`workspace`](https://quillmark.dev/cli/reference/#workspace): the files Typst's tooling needs to compile a plate
-- [`pack`](https://quillmark.dev/cli/reference/#pack): the quill as one `.quill` bundle
+- [`render`](https://quillmark.dev/cli/reference/#render): a quill's example, its blank form or a document into PDF, SVG, PNG or Word
+- [`check`](https://quillmark.dev/cli/reference/#check): a quill itself, or documents against its schema, optionally as a CI gate
 
-## Exit codes
+[quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same result and adds studio, schema, pack, export and the rest.
 
-`0` on success, `--help`, and `--version`. `2` where argument parsing rejected
-the invocation before any command ran — an unknown flag, a missing argument, an
-unknown subcommand. `1` where the command ran and refused — an invalid quill, a
-missing file, a failed render, a failed `check`, an argument value the command
-itself rejects (`-f odt`). Diagnostics go to stderr.
+## Exit codes and `--json`
+
+`0` when done, and on `--help` and `--version`. `1` when the thing is wrong: an invalid quill, a failed render, a failed `check`. `2` when the invocation is wrong: an unknown flag, a missing argument, a value the command refuses (`-f odt`), a removed command. Diagnostics go to stderr. Under `--json` either command prints one [report](https://quillmark.dev/cli/reference/#the-json-report) on stdout and nothing else.
 
 ## Links
 

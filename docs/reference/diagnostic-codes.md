@@ -322,17 +322,21 @@ Backend dispatch and the host's font library.
 - `engine::font_unreadable`
 - `engine::font_unsupported`
 
+## `check::`
+
+`Engine::check` and a document check, what `quillmark check` and `quillkit check` report.
+
+- `check::document_failed`
+- `check::example_file_ignored`
+- `check::example_not_clean`
+- `check::unreadable_document`
+
 ## `cli::`
 
-The `quillmark` command line.
+The `quillmark` command line's own failures, as its `--json` report names them.
 
-- `cli::backend_unresolved`
-- `cli::canonical_document_failed`
-- `cli::example_file_ignored`
-- `cli::example_not_clean`
-- `cli::example_render_failed`
-- `cli::missing_description`
-- `cli::unreadable_document`
+- `cli::io`
+- `cli::usage`
 
 ## `runtime::`
 

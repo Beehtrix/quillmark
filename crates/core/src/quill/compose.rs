@@ -114,8 +114,7 @@ impl QuillConfig {
     /// [`LiveSession::update`](crate::session::LiveSession::update) for each
     /// edit), so the pairing cannot be checked at one and skipped at the other.
     /// [`compile_data`](Self::compile_data) stays available unchecked where no
-    /// render follows and the pairing is the caller's to assert (the CLI's
-    /// `--output-data`).
+    /// render follows and the pairing is the caller's to assert.
     pub fn compile_checked(
         &self,
         doc: &Document,

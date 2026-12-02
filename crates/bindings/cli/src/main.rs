@@ -14,10 +14,13 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
+/// The engine's own command line: `render` and `check`, in the grammar
+/// quillkit shares. Every other verb is quillkit's.
 #[derive(Parser)]
 #[command(name = "quillmark")]
-#[command(about = "Render and check Quillmark documents; inspect and validate quills", long_about = None)]
+#[command(about = "Render and check Quillmark quills and documents", long_about = None)]
 #[command(version = VERSION.as_str())]
+#[command(after_help = "quillkit carries every other verb: npx quillkit --help")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -25,43 +28,53 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Render a Markdown document to an output format
+    /// Render a quill's example, its blank form, or a Markdown document
     Render(commands::render::RenderArgs),
 
-    /// Check documents against a quill's schema, printing every diagnostic
+    /// Check a quill, or documents against a quill's schema
     Check(commands::check::CheckArgs),
-
-    /// Output a quill's YAML schema, or the JSON Schema of its authoring document
-    Schema(commands::schema::SchemaArgs),
-
-    /// Check a quill: read its Quill.yaml and render its canonical documents
-    Validate(commands::validate::ValidateArgs),
-
-    /// Display a quill's identity and schema counts
-    Info(commands::info::InfoArgs),
-
-    /// Write the files Typst's own tooling needs to compile a quill's plate
-    Workspace(commands::workspace::WorkspaceArgs),
-
-    /// Write a quill as one .quill bundle file
-    Pack(commands::pack::PackArgs),
 }
 
+/// The verbs this binary no longer carries, each with where it went.
+const GONE: &[(&str, &str)] = &[
+    ("validate", "quillmark check <quill>"),
+    ("info", "npx quillkit schema <quill>"),
+    ("schema", "npx quillkit schema <quill>"),
+    ("pack", "npx quillkit pack <quill>"),
+    ("workspace", "npx quillkit export <quill>"),
+];
+
 fn main() {
+    let argv: Vec<String> = std::env::args().collect();
+    if let Some((verb, instead)) = argv
+        .get(1)
+        .and_then(|verb| GONE.iter().find(|(gone, _)| gone == verb))
+    {
+        eprintln!("[ERROR] quillmark {verb} is gone: {instead}");
+        process::exit(2);
+    }
+    let json = argv.iter().any(|arg| arg == "--json");
     let cli = Cli::parse();
 
     let result = match cli.command {
         Commands::Render(args) => commands::render::execute(args),
         Commands::Check(args) => commands::check::execute(args),
-        Commands::Schema(args) => commands::schema::execute(args),
-        Commands::Validate(args) => commands::validate::execute(args),
-        Commands::Info(args) => commands::info::execute(args),
-        Commands::Workspace(args) => commands::workspace::execute(args),
-        Commands::Pack(args) => commands::pack::execute(args),
     };
 
     if let Err(e) = result {
-        errors::print_cli_error(&e);
-        process::exit(1);
+        if json && !matches!(e, errors::CliError::Reported) {
+            output::print_report(&quillmark::Report {
+                ok: false,
+                diagnostics: e
+                    .diagnostics()
+                    .iter()
+                    .map(quillmark::ReportDiagnostic::from)
+                    .collect(),
+                ..quillmark::Report::default()
+            });
+        } else {
+            errors::print_cli_error(&e);
+        }
+        process::exit(e.exit_code());
     }
 }

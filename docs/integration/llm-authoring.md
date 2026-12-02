@@ -33,7 +33,7 @@ schema = quill.authoring_schema         # Python
 const schema = quill.authoringSchema    // JavaScript
 ```
 
-`quillmark schema --authoring <quill>` prints it from the command line. It is JSON Schema draft 2020-12:
+`npx quillkit schema --authoring <quill>` prints it from the command line. It is JSON Schema draft 2020-12:
 
 - Every field carries its `title`, `description`, `default`, and its `example:` as `examples`; every body its `description` and `examples`.
 - A `richtext` leaf is `{type: string, contentMediaType: text/markdown}` and a `text` leaf `{type: string}`.

@@ -1,6 +1,6 @@
 ---
 title: "CLI Reference"
-description: "Install the Quillmark CLI and render, validate and check quills and documents from the command line or CI: every command and flag."
+description: "Install the Quillmark CLI and render and check quills and documents from the command line or CI: both commands, every flag, the JSON report and the exit codes."
 ---
 
 Command-line interface for Quillmark rendering.
@@ -27,13 +27,13 @@ cargo install quillmark-cli --locked
 
 ## Commands
 
-Run `validate` when a quill changes and `check` when a document does: `validate` checks the quill itself, and `check` checks documents against it.
+The native CLI has two commands, `render` and `check`. [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same exit code, report and files, and adds the rest (`studio`, `schema`, `pack`, `export`, …). `quillmark --help` says so.
 
-Every command takes a quill as its directory or as a `.quill` bundle, the one file [`pack`](#pack) writes, except `workspace` without `--standalone`, which takes the directory.
+Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle.
 
 ### render
 
-Render a Markdown document to the specified output format.
+Render a quill's example, its blank form, or a Markdown document.
 
 ```bash
 quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
@@ -42,272 +42,119 @@ quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 **Arguments:**
 
 - `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
-- `[MARKDOWN_FILE]`: Path to Markdown file with a root card-yaml block (optional, when omitted, the quill's seeded document is rendered: one card per kind with empty bodies, every field at its `default:` or blank)
-
-The file must open with a `~~~` block containing a `$quill:` key identifying the quill; the opener's info string is ignored.
+- `[MARKDOWN_FILE]`: A Markdown document opening with a `~~~` block whose `$quill:` key names the quill. Without one, `render` renders the quill's example, the document its fields' `example:` values and its kinds' `body.example` make, and the blank form where the quill declares no example.
 
 **Options:**
 
-- `-o <PATH>` / `--output <PATH>`: Output file path (default: input filename with format extension, e.g. `input.pdf`; `example.<format>` when no Markdown file is given)
-- `-f <FORMAT>` / `--format <FORMAT>`: Output format: `pdf`, `svg`, `png`, `docx` (default: the `-o` extension when it names one of these, else `pdf`). A `-f` that disagrees with such an extension is refused (`-f png -o out.pdf`); an `-o` extension naming no format is written as given.
+- `-o <FILE>` / `--output <FILE>`: The file to write; `-` writes to stdout. Default: beside the document with the format's extension (`input.md` → `input.pdf`), else `<quill name>.<format>`. `-o` names a file: a directory is refused.
+- `-f <FORMAT>` / `--format <FORMAT>`: `pdf`, `svg`, `png` or `docx` (default: the `-o` extension when it names one of these, else `pdf`). A `-f` that disagrees with such an extension is refused (`-f png -o out.pdf`); an `-o` extension naming no format is written as given.
+- `--blank`: Render the blank form, one card per kind with every field at its `default:` or blank, rather than the example. Refused beside a document.
+- `--font <FONT_FILE>`: A font file for the engine's font library, repeatable: what an app supplies as its own fonts. Each is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other fails with `engine::font_unsupported`. A render reads the quill's own fonts before these.
+- `--today <YYYY-MM-DD>`: The render date: what a `today` date field and a plate's `datetime.today()` render as (default: the local date)
 - `--ppi <PPI>`: Pixels per inch for `png` output (default: `144`); `pdf`, `svg` and `docx` ignore it
 - `--title <TITLE>`: The `pdf` and `docx` document title (default: the plate's own, else the quill's `description`); `png` and `svg` ignore it
-- `--output-data <DATA_FILE>`: Write the compiled, blank-filled JSON data to a file. This is the data before the backend lowers it: a `text` or `richtext` value appears as a content object (`{text, blocks, containers, marks, anchors, islands}`) and a date as its string, where a Typst plate receives content and a `datetime`.
-- `--today <YYYY-MM-DD>`: The render date: what a `today` date field and a plate's `datetime.today()` render as (default: the local date)
-- `--font <FONT_FILE>`: A font file for the engine's font library, repeatable: what an app supplies as its own fonts. Each is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other fails the command with `engine::font_unsupported`. A render reads the quill's own fonts before the file's.
-- `--quiet`: Suppress warnings and the output-destination line; errors still print
-- `--stdout`: Write the artifact to stdout instead of a file (and ignore `-o`); refused when the render produces more than one page
+- `--json`: Print one [report](#the-json-report) on stdout and nothing else. Refused beside `-o -`, which owns stdout.
 
-**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body under `body.enabled: false`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints, ahead of its error, the first two and then the backend's warnings from loading the quill, which a failed compile still carries. Those explain an error naming only a missing file: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::file_not_found`.
+**Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `quillmark render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
 
-**Streams:** under `--stdout` the artifact owns stdout, and warnings and errors go to stderr, so `quillmark render ./my-quill input.md --stdout > out.pdf` writes a valid PDF. Without `--stdout`, the one stdout line is `Output written to: <path>`, which `--quiet` suppresses.
+**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body under `body.enabled: false`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing file: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::file_not_found`.
 
-**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page — `out.svg` becomes `out-1.svg`, `out-2.svg`, … — so no unnumbered file claims to be the whole document. `--stdout` carries one artifact and refuses a multi-page render.
+**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page — `out.svg` becomes `out-1.svg`, `out-2.svg`, … — so no unnumbered file claims to be the whole document. `-o -` carries one artifact and refuses a multi-page render.
 
-**Long pages:** a `png` page is at most 16384 px a side, so a page whose long side passes it at the asked `--ppi` is refused (`backend::invalid_raster_scale`), and the hint names a ppi that fits: a page 9000 pt long fits at `--ppi 131`. `pdf` and `svg` have no pixel ceiling, so a page too long for `png` at the ppi you need renders in either.
+**Long pages:** a `png` page is at most 16384 px a side, so a page whose long side passes it at the asked `--ppi` is refused (`backend::invalid_raster_scale`), and the hint names a ppi that fits: a page 9000 pt long fits at `--ppi 131`. `pdf` and `svg` have no pixel ceiling.
 
 **Examples:**
 
 ```bash
-# Render to PDF
-quillmark render ./invoice-quill input.md -o output.pdf
-
-# Render to SVG
-quillmark render ./my-quill input.md -f svg -o output.svg
-
-# Render to PNG at 300 ppi
-quillmark render ./my-quill input.md -f png --ppi 300
-
-# Render to Word with a document title
-quillmark render ./my-quill input.md -f docx --title "Quarterly Report"
-
-# Emit compiled data for inspection
-quillmark render ./my-quill input.md --output-data data.json
-
-# Output to stdout
-quillmark render ./my-quill input.md --stdout > output.pdf
-
-# Render the quill's seeded document
+# The quill's example, to my-quill.pdf
 quillmark render ./my-quill
+
+# A document to Word
+quillmark render ./my-quill input.md -o input.docx
+
+# The blank form as PNG at 300 ppi
+quillmark render ./my-quill --blank -f png --ppi 300
+
+# A document to stdout
+quillmark render ./my-quill input.md -o - > output.pdf
 ```
 
 ### check
 
-Check Markdown documents against a quill's schema, printing every diagnostic each one draws: parse warnings, then every `validation::*` diagnostic. Without `--regions` it does not compile the plate, so a plate failure is `render`'s to report; a construct the quill's backend declines draws `backend::declined_construct`, the warning `render` reports for it.
+Check a quill, or documents against a quill's schema. `check` and quillkit's `check` report one verdict, `Engine::check` in Rust.
 
 ```bash
-quillmark check [OPTIONS] <QUILL_PATH> <MARKDOWN_FILE>...
+quillmark check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
 ```
 
 **Arguments:**
 
 - `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
-- `<MARKDOWN_FILE>...`: One or more documents to check. Each document's diagnostics print under its path. A document that is missing or unreadable draws `cli::unreadable_document`, one that fails to parse draws its parse error, and neither stops the rest.
+- `[MARKDOWN_FILE]...`: Documents to check. Without one, the quill itself is checked.
+
+**A quill alone** is checked in four steps:
+
+- It loads, with its load warnings, and its backend's own files are read: a Typst quill's plate, an acroform quill's `Form.yaml`.
+- The empty document, the blank form and the example, where the quill declares one, each render in the backend's first format. One that does not render, or renders nothing, fails as `check::document_failed`, beside its own diagnostics.
+- Every diagnostic on the example is an error, a warning included, since its values are the author's own. They follow a `check::example_not_clean` that counts them.
+- A root `example.md` warns `check::example_file_ignored`, since a quill reads its example from `Quill.yaml`.
+
+The pass line names the documents covered: `pass  my-quill (empty, blank, example)`.
+
+**Documents** each print every diagnostic they draw under their path: parse warnings, then every `validation::*` diagnostic. Without `--regions` the plate does not compile, so a plate failure is `render`'s to report. A document that is missing or unreadable draws `check::unreadable_document`, one that fails to parse draws its parse error, and neither stops the rest.
 
 **Options:**
 
 - `--strict`: Exit `1` on any warning, not only on an error. An undeclared key and a card no kind claims both fail a strict check.
-- `--regions`: Render each document that drew no error and print, under its path, the filled fields no click on the page reaches (`unreachable`) and those only an enclosing field's region reaches (`coarse`, as `field ← enclosing`). The report never changes the exit code: a quill may leave a field such as a font size unprinted on purpose. A render that fails is the document's error.
-
-Without `--strict`, `check` exits `1` only on an error: a parse error, a value that is not its field's type, a `$quill` naming another quill.
+- `--regions`: Render each document that drew no error and print, under its path, the filled fields no click on the page reaches (`unreachable`) and those only an enclosing field's region reaches (`coarse`, as `field ← enclosing`). The report never changes the exit code: a quill may leave a field such as a font size unprinted on purpose.
+- `--json`: Print one [report](#the-json-report) on stdout and nothing else
 
 **Examples:**
 
 ```bash
-# Every diagnostic for one document
-quillmark check ./my-quill input.md
+# The quill itself: loads, and its empty, blank and example documents render
+quillmark check ./my-quill
 
 # CI gate: fail on anything unread (an undeclared key, a card no kind claims)
 quillmark check --strict ./my-quill documents/*.md
 
 # Which filled fields a click on the preview cannot reach
-quillmark check --regions ./my-quill example.md
+quillmark check --regions ./my-quill input.md
 ```
 
-### schema
+## The JSON report
 
-Output the quill's field schema as YAML, including main-card and card-kind field definitions with UI hints. With `--authoring`, output instead the JSON Schema of the quill's [authoring document](../integration/llm-authoring.md), the JSON an LLM writes.
+Under `--json` either command prints one object on stdout and nothing else, a refused invocation included:
 
-```bash
-quillmark schema [OPTIONS] <QUILL_PATH>
+```json
+{
+  "ok": true,
+  "files": ["input.pdf"],
+  "diagnostics": [
+    { "severity": "warning", "code": "validation::unknown_field", "message": "…", "file": "input.md", "line": 3, "col": 1, "hint": "…" }
+  ]
+}
 ```
 
-**Arguments:**
+`ok` is whether the command succeeded, the exit code's `0`. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. quillkit prints the same object, and adds `next`, the command to run next, where it has one.
 
-- `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
+## Removed commands
 
-**Options:**
+A removed command exits `2` and names its replacement:
 
-- `--authoring`: Print the authoring document's JSON Schema instead of the YAML field schema
+| Command | Instead |
+| --- | --- |
+| `quillmark validate <quill>` | `quillmark check <quill>` |
+| `quillmark schema <quill>`, `quillmark info <quill>` | `npx quillkit schema <quill>` |
+| `quillmark pack <quill>` | `npx quillkit pack <quill>` |
+| `quillmark workspace <quill>` | `npx quillkit export <quill>` |
 
-**Examples:**
-
-```bash
-# Print schema to stdout
-quillmark schema ./my-quill
-
-# Save schema to file
-quillmark schema ./my-quill > schema.yaml
-
-# The JSON Schema an LLM writes against
-quillmark schema --authoring ./my-quill > authoring.schema.json
-```
-
-### validate
-
-Validate quill configuration and structure, and compile the plate against the
-two canonical documents: the empty document and the seeded document. A plate that renders the seeded document and not the empty one fails
-here, which is the contract every plate is bound by. A Typst
-quill's plate is found as a render finds it, under `--no-render` too, so a
-quill holding no plate fails as `typst::plate_missing`. An acroform quill's
-`Form.yaml` is read and bound against the schema and `form.pdf`'s pages as a
-render reads it, under `--no-render` too, so a quill holding no `Form.yaml`,
-or a spec that does not parse, fails as it would at `open`.
-
-A quill declaring examples has its [example document](../quills/quill-yaml-reference.md#example-document) derived, validated, and rendered too. Any diagnostic on it fails the quill, a warning included (`cli::example_not_clean`): the example's values are the author's own, so a warning there is a mistake to fix. `--no-render` still derives and validates it. `--verbose` says whether the quill declares an example.
-
-```bash
-quillmark validate [OPTIONS] <QUILL_PATH>
-```
-
-**Arguments:**
-
-- `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
-
-**Options:**
-
-- `-v` / `--verbose`: Show each check as it runs, and print warnings as well as errors. Among them, `cli::missing_description` flags every field and card kind without a `description:`, the help text editors and the authoring schema show.
-- `--no-render`: Skip the render check: only read the configuration
-
-**Examples:**
-
-```bash
-# Validate quill structure and compile the plate
-quillmark validate ./my-quill
-
-# Verbose validation
-quillmark validate ./my-quill -v
-
-# Configuration only, no compile
-quillmark validate ./my-quill --no-render
-```
-
-### info
-
-Display a quill's identity and schema counts.
-
-```bash
-quillmark info <QUILL_PATH>
-```
-
-**Arguments:**
-
-- `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
-
-**Examples:**
-
-```bash
-# Display quill info
-quillmark info ./my-quill
-```
-
-### workspace
-
-Write the files Typst's own tooling needs to compile a Typst quill's plate: the
-`@local/quillmark-helper` package generated from one document, every vendored
-package at the path Typst's package resolution reads, and the fonts the backend
-renders in. It then prints the `typst watch` command that compiles the plate
-from the quill directory, so an edit to the plate or a module shows on the next
-save. The helper holds that one document's data: rerun `workspace` after the
-document changes.
-
-Before the command, `workspace` prints the parse warnings, each warning for
-input the page leaves out, and the warnings a render raises loading the quill
-(`typst::package_manifest`, `typst::package_entrypoint_missing`,
-`typst::path_skipped`). It compiles nothing, so the
-plate's own warnings and errors are the printed command's to report.
-
-```bash
-quillmark workspace [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
-```
-
-**Arguments:**
-
-- `<QUILL_PATH>`: Path to a quill whose `backend` is `typst`; any other backend refuses with `typst::wrong_backend`
-- `[MARKDOWN_FILE]`: Path to Markdown file with a root card-yaml block (optional, when omitted, the quill's seeded document)
-
-**Options:**
-
-- `-o <DIR>` / `--output <DIR>`: Workspace directory (default: `quillmark-workspace`). A directory inside the quill is refused: the quill would load it as its own files. So is one holding files no earlier export wrote; an earlier export's `packages/` and `fonts/` are replaced
-- `--today <YYYY-MM-DD>`: The render date (default: the local date). A `today` date field renders as it, and the printed command passes it as `--creation-timestamp`, noon UTC of that date, so the plate's `datetime.today()` returns it too.
-- `--font <FONT_FILE>`: A font file for the engine's font library, repeatable, as on `render`. Each is written to `fonts/host-<n>.<ext>`, so the printed command sets type in it too
-- `--standalone`: Also write the quill's own files into the directory, and print a `typst compile` command that names only paths inside it. The directory then compiles the document with Typst alone, without the quill or Quillmark, so it can be zipped and handed on. The quill may be a `.quill` bundle. The quill's `packages/` is left out, its packages being under `packages/` at the paths Typst resolves.
-- `--quiet`: Suppress warnings and the command line; errors still print
-
-**Failures:** besides `typst::wrong_backend`, the command refuses each plate a render refuses, before writing anything: `typst::plate_missing` when the quill holds no `plate.typ` and declares no `typst.plate_file`, or `typst.plate_file` names no file in the quill, `typst::plate_path_invalid` when `typst.plate_file` is not a string, names no path, or names a file at a path Typst cannot load, `typst::invalid_utf8` when the plate is not UTF-8, and `typst::helper_import` when a plate source imports the helper any way but `as qm`.
-
-**Examples:**
-
-```bash
-quillmark workspace ./my-quill input.md -o ws --today 2026-03-14
-# Workspace written to: ws
-# typst watch --root ./my-quill --package-path ws/packages --font-path ws/fonts --ignore-system-fonts --ignore-embedded-fonts --creation-timestamp=1773489600 ./my-quill/plate.typ ws/plate.pdf
-
-quillmark workspace ./my-quill input.md --standalone -o project --today 2026-03-14
-# Workspace written to: project
-# cd project && typst compile --package-path packages --font-path fonts --ignore-system-fonts --ignore-embedded-fonts --creation-timestamp=1773489600 plate.typ
-```
-
-Tinymist takes the same flags through its `tinymist.typstExtraArgs` setting,
-which gives an editor completion on `data.` fields and a live preview.
-
-**What the printed command reads that a render does not:** Typst serves the
-plate any file under `--root` and any package it can reach, where a render
-loads only part of the quill. A plate that compiles under the command can
-still fail to render, as `typst::file_not_found`:
-
-| The plate reaches | A render | The printed command |
-|---|---|---|
-| A file in the quill outside `packages/`: a `.typ` module, or a file for `image`, `read`, `bibliography` and the like | Loads it | Loads it |
-| A vendored package's file by its path, such as `/packages/<dir>/lib.typ` | Refuses it | Loads it |
-| A file the quill's load skips: a symlink, or anything under the quill's own `.git/`, `target/` or `node_modules/` | Refuses it | Loads it |
-| A package the quill does not vendor | Refuses it: Quillmark never downloads a package | Loads it from Typst's package cache, downloading an `@preview` package the cache lacks |
-
-The printed command also runs the installed `typst`, whose release can differ
-from the one `quillmark --version` names. A plate using a feature added after
-the embedded release compiles there and fails to render.
-
-Render the quill with `quillmark render` before trusting a plate that
-compiles here.
-
-### pack
-
-Write a quill as one `.quill` bundle: its file tree as a ZIP archive, `Quill.yaml` at the archive root. The bundle is what `Quill.fromBundle` in the npm package `quillmark` and `Quill.from_bundle` in Python read, and any command here takes it as a quill path. The quill loads first, so a quill whose `Quill.yaml` fails is not packed.
-
-```bash
-quillmark pack [OPTIONS] <QUILL_PATH>
-```
-
-**Arguments:**
-
-- `<QUILL_PATH>`: Path to quill directory, or to a `.quill` bundle
-
-**Options:**
-
-- `-o <FILE>` / `--output <FILE>`: Bundle file to write (default: `<name>@<version>.quill` in the working directory). A file inside the quill directory is refused: the next load would carry it as one of the quill's files
-
-**Failures:** a file over 32 MiB, files over 64 MiB together, more than 2048 files, or a file name holding `\`, `:` or NUL refuse the quill as `quill::bundle_too_large` or `quill::bundle_path`, since no reader would take the bundle back.
-
-**Examples:**
-
-```bash
-quillmark pack ./my-quill
-# Output written to: my_quill@1.0.0.quill
-quillmark render my_quill@1.0.0.quill input.md
-```
+`render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
 
 ## Exit Codes
 
-- `0`: success, `--help`, and `--version`
-- `1`: the command ran and refused — an invalid quill, a file not found, a parse error, a compilation error, a failed `check` (any warning under `--strict`), or an argument value the command itself rejects (`-f odt`)
-- `2`: usage error — an unknown flag, a missing argument, an unknown subcommand; argument parsing rejected the invocation before any command ran
+- `0`: done, and on `--help` and `--version`
+- `1`: the thing is wrong — an invalid quill, a parse error, a failed render, a failed `check` (any warning under `--strict`), a file that cannot be read or written
+- `2`: the invocation is wrong — an unknown flag or command, a missing argument, a value the command refuses (`-f odt`, a `-f` that disagrees with `-o`, `-o` naming a directory, `--blank` beside a document), or a removed command or flag
+
+The same invocation exits with the same code under quillkit.

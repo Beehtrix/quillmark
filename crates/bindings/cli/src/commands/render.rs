@@ -1,10 +1,10 @@
-use crate::commands::{load_quill, read_document, read_fonts, render_date};
+use crate::commands::{Refused, load_quill, read_fonts, render_date};
 use crate::errors::{CliError, Result};
-use crate::output::{derive_output_path, page_output_path, write_file, write_stdout};
+use crate::output::{page_output_path, print_report, write_file, write_stdout};
 use clap::Parser;
 use quillmark::{
-    CalendarDate, Diagnostic, Document, Engine, OutputFormat, Quill, RenderError, RenderOptions,
-    RenderResult, Severity,
+    CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError, RenderOptions, Report,
+    ReportDiagnostic, Severity,
 };
 use std::path::{Path, PathBuf};
 
@@ -14,17 +14,33 @@ pub struct RenderArgs {
     #[arg(value_name = "QUILL_PATH")]
     quill: PathBuf,
 
-    /// Path to a Markdown document (default: the quill's seeded document)
+    /// Path to a Markdown document (default: the quill's example, else its
+    /// blank form)
     #[arg(value_name = "MARKDOWN_FILE")]
     markdown_file: Option<PathBuf>,
 
-    /// Output file path (default: derived from input filename)
+    /// Output file; its extension picks the format, and `-` writes to stdout
+    /// (default: beside the document, else `<quill>.<format>`)
     #[arg(short, long, value_name = "FILE")]
     output: Option<PathBuf>,
 
-    /// Output format: pdf, svg, png, docx (default: the -o extension when it names one, else pdf)
+    /// Output format: pdf, svg, png, docx (default: the -o extension when it
+    /// names one, else pdf)
     #[arg(short, long, value_name = "FORMAT")]
     format: Option<String>,
+
+    /// Render the blank form rather than the example
+    #[arg(long)]
+    blank: bool,
+
+    /// A font file (.ttf, .otf, .ttc, .otc) for the host font library; repeat
+    /// for more
+    #[arg(long = "font", value_name = "FONT_FILE")]
+    fonts: Vec<PathBuf>,
+
+    /// The render date a `today` date renders as (default: the local date)
+    #[arg(long, value_name = "YYYY-MM-DD")]
+    today: Option<CalendarDate>,
 
     /// Pixels per inch for png output (default: 144); pdf, svg and docx ignore it
     #[arg(long, value_name = "PPI")]
@@ -35,163 +51,152 @@ pub struct RenderArgs {
     #[arg(long, value_name = "TITLE")]
     title: Option<String>,
 
-    /// Write output to stdout instead of file
+    /// Print one JSON report on stdout and nothing else
     #[arg(long)]
-    stdout: bool,
+    json: bool,
 
-    /// Suppress all non-error output
-    #[arg(long)]
-    quiet: bool,
-
-    /// Also write the JSON data the backend receives to a file
-    #[arg(long, value_name = "DATA_FILE")]
-    output_data: Option<PathBuf>,
-
-    /// The render date a `today` date renders as (default: the local date)
-    #[arg(long, value_name = "YYYY-MM-DD")]
-    today: Option<CalendarDate>,
-
-    /// A font file (.ttf, .otf, .ttc, .otc) for the host font library; repeat
-    /// for more
-    #[arg(long = "font", value_name = "FONT_FILE")]
-    fonts: Vec<PathBuf>,
+    #[command(flatten)]
+    gone: Refused,
 }
 
 pub fn execute(args: RenderArgs) -> Result<()> {
-    let today = render_date(args.today);
-    let quill = load_quill(&args.quill)?;
-
-    let (parsed, parse_warnings) = read_document(&quill, args.markdown_file.as_deref())?;
-    let markdown_path_for_output = args.markdown_file.clone();
-
+    args.gone.refuse()?;
+    let json = args.json;
+    let stdout = args.output.as_deref() == Some(Path::new("-"));
+    if stdout && json {
+        return Err(CliError::InvalidArgument(
+            "--json and -o - both write to stdout: drop one".to_string(),
+        ));
+    }
+    if args.blank && args.markdown_file.is_some() {
+        return Err(CliError::InvalidArgument(
+            "--blank renders the blank form, and a document was named".to_string(),
+        ));
+    }
     let output_format = resolve_format(
         args.format.as_deref(),
-        args.output.as_deref().filter(|_| !args.stdout),
+        args.output.as_deref().filter(|_| !stdout),
     )?;
+    if let Some(out) = args.output.as_deref().filter(|_| !stdout)
+        && out.is_dir()
+    {
+        return Err(CliError::InvalidArgument(format!(
+            "-o names a file, and {} is a directory: give -o {}",
+            out.display(),
+            out.join(format!("<name>.{output_format}")).display()
+        )));
+    }
+
+    let today = render_date(args.today);
+    let quill = load_quill(&args.quill)?;
+    let (document, mut said) = match args.markdown_file.as_deref() {
+        Some(path) => read_document(&quill, path)?,
+        None if !args.blank => match quill.example_document() {
+            Some(example) => (example, Vec::new()),
+            None => (quill.seed_document(), Vec::new()),
+        },
+        None => (quill.seed_document(), Vec::new()),
+    };
 
     let mut options = RenderOptions::default().with_output_format(output_format);
     options.ppi = args.ppi;
     options.title = args.title;
     let engine = Engine::with_fonts(read_fonts(&args.fonts)?)?;
-    let rendered = render(
-        &engine,
-        &quill,
-        &parsed,
-        today,
-        &options,
-        args.output_data.as_deref(),
-    );
-    let mut result = match rendered {
+    let result = match engine.render(&quill, &document, today, &options) {
         Ok(result) => result,
         Err(e) => {
-            let (e, carried) = split_warnings(e);
             // Only a result carries `validate`'s warnings, and a failed render
             // may be failing on the input they name.
-            if !args.quiet {
-                let unclaimed = quill
-                    .validate(&parsed)
-                    .into_iter()
-                    .filter(|d| d.severity == Severity::Warning);
-                let warnings: Vec<_> = parse_warnings
-                    .into_iter()
-                    .chain(unclaimed)
-                    .chain(carried)
-                    .collect();
-                crate::errors::print_warnings(&warnings);
+            let unclaimed = quill
+                .validate(&document)
+                .into_iter()
+                .filter(|d| d.severity == Severity::Warning);
+            said.extend(unclaimed);
+            // A failed render carries the warnings raised before it, which
+            // print with the others, ahead of its errors.
+            let (errors, warnings): (Vec<_>, Vec<_>) = e
+                .into_diagnostics()
+                .into_iter()
+                .partition(|d| d.severity == Severity::Error);
+            said.extend(warnings);
+            said.extend(errors);
+            if json {
+                print_report(&Report {
+                    ok: false,
+                    diagnostics: said.iter().map(ReportDiagnostic::from).collect(),
+                    ..Report::default()
+                });
+                return Err(CliError::Reported);
             }
-            return Err(e);
+            return Err(CliError::Render(RenderError::new(said)));
         }
     };
-    result.warnings.splice(0..0, parse_warnings);
-
-    if !args.quiet {
-        crate::errors::print_warnings(&result.warnings);
-    }
+    said.extend(result.warnings);
 
     if result.artifacts.is_empty() {
-        return Err(CliError::InvalidArgument(
-            "No artifacts produced from rendering".to_string(),
-        ));
+        return Err(CliError::Render(RenderError::coded(
+            "check::document_failed",
+            "the render produced nothing",
+        )));
     }
 
-    if args.stdout {
+    let mut files = Vec::new();
+    if stdout {
         if result.artifacts.len() > 1 {
             return Err(CliError::InvalidArgument(format!(
-                "{} renders {} pages, one artifact each, and --stdout carries one; \
-                 drop --stdout to write the pages as files",
+                "{} renders {} pages, one file each, and -o - carries one; give -o a file to write the pages",
                 output_format,
                 result.artifacts.len()
             )));
         }
+        crate::errors::print_warnings(&said);
         write_stdout(&result.artifacts[0].bytes)?;
+        return Ok(());
+    }
+    let output_path = args.output.unwrap_or_else(|| match &args.markdown_file {
+        Some(path) => path.with_extension(output_format.as_str()),
+        None => PathBuf::from(format!("{}.{}", quill.name(), output_format)),
+    });
+    if let [artifact] = result.artifacts.as_slice() {
+        write_file(&output_path, &artifact.bytes)?;
+        files.push(output_path);
     } else {
-        let output_path = args.output.unwrap_or_else(|| {
-            if let Some(ref path) = markdown_path_for_output {
-                derive_output_path(path, output_format.as_str())
-            } else {
-                PathBuf::from(format!("example.{}", output_format))
-            }
-        });
-        if let [artifact] = result.artifacts.as_slice() {
-            write_file(&output_path, &artifact.bytes, !args.quiet)?;
-        } else {
-            // Every page numbered, page one included: an unnumbered file beside
-            // numbered ones reads as the whole document.
-            for (i, artifact) in result.artifacts.iter().enumerate() {
-                let path = page_output_path(&output_path, i + 1);
-                write_file(&path, &artifact.bytes, !args.quiet)?;
-            }
+        // Every page numbered, page one included: an unnumbered file beside
+        // numbered ones reads as the whole document.
+        for (i, artifact) in result.artifacts.iter().enumerate() {
+            let path = page_output_path(&output_path, i + 1);
+            write_file(&path, &artifact.bytes)?;
+            files.push(path);
         }
     }
 
+    let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
+    if json {
+        print_report(&Report {
+            ok: true,
+            files,
+            diagnostics: said.iter().map(ReportDiagnostic::from).collect(),
+            next: None,
+        });
+    } else {
+        crate::errors::print_warnings(&said);
+        for file in files {
+            println!("{file}");
+        }
+    }
     Ok(())
 }
 
-/// A failed render's errors apart from the warnings it carries beside them,
-/// which print with the other warnings.
-fn split_warnings(err: CliError) -> (CliError, Vec<Diagnostic>) {
-    let CliError::Render(err) = err else {
-        return (err, Vec::new());
-    };
-    let (errors, warnings): (Vec<_>, Vec<_>) = err
-        .into_diagnostics()
-        .into_iter()
-        .partition(|d| d.severity == Severity::Error);
-    (CliError::Render(RenderError::new(errors)), warnings)
-}
-
-/// The `--output-data` file, when asked for, then the render.
-fn render(
-    engine: &Engine,
-    quill: &Quill,
-    parsed: &Document,
-    today: CalendarDate,
-    options: &RenderOptions,
-    output_data: Option<&Path>,
-) -> Result<RenderResult> {
-    if let Some(data_path) = output_data {
-        let json_data = quill
-            .compile_data(parsed, today)
-            .map_err(CliError::Render)?;
-        let f = std::fs::File::create(data_path).map_err(|e| {
-            CliError::Io(std::io::Error::new(
-                e.kind(),
-                format!(
-                    "Failed to create data output file '{}': {}",
-                    data_path.display(),
-                    e
-                ),
-            ))
-        })?;
-        serde_json::to_writer_pretty(f, &json_data).map_err(|e| {
-            CliError::Io(std::io::Error::other(format!(
-                "Failed to write JSON data: {}",
-                e
-            )))
-        })?;
+/// `path` parsed against `quill`, beside its parse warnings.
+fn read_document(quill: &quillmark::Quill, path: &Path) -> Result<(Document, Vec<Diagnostic>)> {
+    if !path.exists() {
+        return Err(CliError::InvalidArgument(format!(
+            "{} does not exist",
+            path.display()
+        )));
     }
-
-    Ok(engine.render(quill, parsed, today, options)?)
+    let output = quill.parse(&std::fs::read_to_string(path)?)?;
+    Ok((output.document, output.warnings))
 }
 
 /// An `-o` extension that names a format is a second statement of it: it

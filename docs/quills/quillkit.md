@@ -5,7 +5,7 @@ description: "quillkit keeps a quiver of Quillmark quills as an npm project, stu
 
 `quillkit` is the tool for writing quills. It keeps a **quiver**, a collection of quills kept as an npm project, and it serves **studio**, a browser page that puts a quill's form beside its rendered page.
 
-quillkit is the authoring loop. The `quillmark` [CLI](../cli/reference.md) is for rendering to files, inspecting a quill, and CI scripts that don't run Node.
+quillkit is the full CLI. The native `quillmark` [CLI](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillkit accepts every `quillmark` invocation with the same result.
 
 ## Start
 
@@ -25,7 +25,7 @@ npx quillkit serve --open
 | Verb                      | What it does                                                               |
 | ------------------------- | -------------------------------------------------------------------------- |
 | `quillkit init [<dir>]`   | write a new quiver holding one starter quill                               |
-| `quillkit check`          | render every quill's seeded document and its example, and fail on an error or on a warning the example draws |
+| `quillkit check [<quill>] [docs…]` | render each quill's empty, blank and example documents, or check documents against a quill, and fail on an error or on a warning the example draws |
 | `quillkit render <quill>` | render one quill's document to a PDF, a Word file or PNGs, with no browser |
 | `quillkit serve [target]` | serve the target over the quiver, and repack it whenever a file is saved   |
 | `quillkit build [target]` | write the target's deployable files into `dist/`                           |
@@ -46,9 +46,9 @@ Studio opens each quill on its example document: the quill filled in with every 
 `quillkit render` is the same look without a browser, for a script:
 
 ```sh
-npx quillkit render letter --png         # the example, one PNG per page
-npx quillkit render letter --seed --png  # the blank document
-npx quillkit render letter draft.md      # a document of your own, as a PDF
+npx quillkit render letter -f png        # the example, one PNG per page
+npx quillkit render letter --blank -f png  # the blank document
+npx quillkit render letter draft.md      # a document of your own, as draft.pdf
 ```
 
 ## Prettier

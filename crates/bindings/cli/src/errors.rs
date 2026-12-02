@@ -43,6 +43,31 @@ impl From<quillmark::BoundParseError> for CliError {
 
 pub type Result<T> = std::result::Result<T, CliError>;
 
+impl CliError {
+    /// `2` when the invocation is wrong, `1` when the thing it names is.
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            CliError::InvalidArgument(_) => 2,
+            _ => 1,
+        }
+    }
+
+    /// The error as the diagnostics a `--json` report carries.
+    pub fn diagnostics(&self) -> Vec<quillmark::Diagnostic> {
+        use quillmark::{Diagnostic, Severity};
+        let plain = |code: &str, message: String| {
+            vec![Diagnostic::new(Severity::Error, message).with_code(code.to_string())]
+        };
+        match self {
+            CliError::Render(e) => e.diagnostics().to_vec(),
+            CliError::Parse(e) => vec![e.to_diagnostic()],
+            CliError::Io(e) => plain("cli::io", e.to_string()),
+            CliError::InvalidArgument(msg) => plain("cli::usage", msg.clone()),
+            CliError::Reported => Vec::new(),
+        }
+    }
+}
+
 pub fn print_cli_error(err: &CliError) {
     match err {
         CliError::Render(render_err) => {
@@ -68,7 +93,6 @@ pub fn print_warnings(warnings: &[quillmark::Diagnostic]) {
         return;
     }
 
-    eprintln!("\nWarnings:");
     for warning in warnings {
         eprintln!("{}", warning.fmt_pretty());
     }

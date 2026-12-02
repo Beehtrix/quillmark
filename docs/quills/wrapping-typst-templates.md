@@ -79,7 +79,7 @@ schema:
 ```
 
 ```sh
-npx quillkit render invoice --seed -o reference
+npx quillkit render invoice --blank -o reference.pdf
 ```
 
 This is the template's own page, drawn by the engine your quill will use. If it fails, the cause is the vendoring: a package, a font or an asset path. Keep the PDF. It is what the finished quill must print.
