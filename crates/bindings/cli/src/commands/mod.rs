@@ -7,6 +7,24 @@ use quillmark::{CalendarDate, Quill};
 use std::path::{Path, PathBuf};
 
 pub fn load_quill(path: &Path) -> Result<Quill> {
+    if path.is_file() {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext.eq_ignore_ascii_case("typ") {
+            return Err(CliError::InvalidArgument(format!(
+                "{} is a Typst file, and a quill is the directory holding Quill.yaml: \
+                 `npx quillkit adopt {}` makes its project one",
+                path.display(),
+                path.display()
+            )));
+        }
+        if ext != "quill" {
+            return Err(CliError::InvalidArgument(format!(
+                "{} is neither a quill nor a .quill bundle: a quill is the directory \
+                 holding Quill.yaml, and -o names the file to write",
+                path.display()
+            )));
+        }
+    }
     Ok(quillmark::quill_from_path(path)?)
 }
 
