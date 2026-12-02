@@ -167,6 +167,9 @@ fi
 if [ -f "CHANGELOG.md" ]; then
     cp CHANGELOG.md pkg/
 fi
+# The CLI grammar's conformance cases, which quillkit's tests run against the
+# release it pins.
+cp crates/bindings/cli/tests/conformance.json pkg/
 # LICENSE is the grant package.json's `license` field names; NOTICE and
 # THIRD_PARTY_LICENSES.md carry the notices the linked crates and the embedded
 # font require. A miss fails the build: a silent skip publishes a package

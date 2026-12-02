@@ -29,7 +29,7 @@ typst:        # Optional: backend-specific configuration
 
 A field is declared on a card, so root-level `fields:` is refused; the main document's fields go under `schema.main.fields`.
 
-`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark validate <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
+`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark check <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
 
 ### Editor support
 
@@ -39,7 +39,7 @@ A field is declared on a card, so root-level `fields:` is refused; the main docu
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 ```
 
-The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `quillmark validate` stays the final word.
+The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `quillmark check` stays the final word.
 
 ---
 
@@ -81,7 +81,7 @@ port past 65535, and an invisible formatting character such as a zero-width
 space each fail the load with `quill::invalid_homepage`, as anything else does.
 
 Neither key reaches the plate or the authoring schema; both surface on
-`Quill.metadata` and `quillmark info`. They arrive in the same release as
+`Quill.metadata`. They arrive in the same release as
 `requires`, so an older Quillmark reports them as `quill::unknown_key` whether or
 not the quill sets `requires`.
 
@@ -105,7 +105,7 @@ A quill's example document shows it filled in. It is derived from `Quill.yaml`: 
 - A field without an `example` is left out and renders its default. A typed table without one gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the world its `example` names.
 - An `example` outranks a card kind's `seed` where both name a field.
 - A quill declaring no example has no example document. A file named `example.md` is an ordinary file.
-- `quillmark validate` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
+- `quillmark check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
 
 ---
 
@@ -1001,9 +1001,9 @@ typst:
   plate_file: tpl/main.typ
 ```
 
-A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `quillmark validate` checks it.
+A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `quillmark check` checks it.
 
-A `.` step or an empty one drops, so `./plate.typ` names `plate.typ` and `tpl//layout.typ` names `tpl/layout.typ`, the path every diagnostic and `quillmark workspace` give. A leading `/` or a `..` step is refused as `typst::plate_missing`, its hint naming the spelling from the quill root, and so is a `plate_file` naming no file. A `plate_file` naming a file at a path holding a `\`, which Typst refuses, fails as `typst::plate_path_invalid`: separate the path with `/`, and rename a file whose own name holds a `\`. So does a `plate_file` that is not a string, or that names no path once its `.` and empty steps drop, such as `""` or `./`.
+A `.` step or an empty one drops, so `./plate.typ` names `plate.typ` and `tpl//layout.typ` names `tpl/layout.typ`, the path every diagnostic and the Typst export give. A leading `/` or a `..` step is refused as `typst::plate_missing`, its hint naming the spelling from the quill root, and so is a `plate_file` naming no file. A `plate_file` naming a file at a path holding a `\`, which Typst refuses, fails as `typst::plate_path_invalid`: separate the path with `/`, and rename a file whose own name holds a `\`. So does a `plate_file` that is not a string, or that names no path once its `.` and empty steps drop, such as `""` or `./`.
 
 Any other key under `typst` fails the load as `quill::unknown_backend_key`, its hint listing the valid keys. A `typst` section that is a scalar or a sequence fails as `quill::invalid_backend_section`, and an empty one, `typst:` alone or holding only comments, reads as no keys. A quill using a key a later release adds declares that release in [`requires`](#quill-section), so an older Quillmark refuses the quill by its floor rather than reporting the key. Packages are not declared here: a quill vendors them under `packages/`, as the [Typst Backend Guide](typst-backend.md#typst-packages) describes.
 
@@ -1016,6 +1016,6 @@ Quillmark emits a public schema contract derived from `Quill.yaml`. Accessors:
 - Rust: `QuillConfig::schema()` (JSON) / `QuillConfig::schema_yaml()` (YAML)
 - Python: `quill.schema` (structured dict)
 - WASM: `quill.schema` (JSON)
-- CLI: `quillmark schema <path>`
+- CLI: `npx quillkit schema <path>`
 
 `ui:` hints are preserved verbatim in the output.

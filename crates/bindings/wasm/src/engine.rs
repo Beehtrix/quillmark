@@ -1,7 +1,9 @@
 use crate::error::{WasmError, js_err};
 use crate::types::Diagnostic;
 #[cfg(feature = "render")]
-use crate::types::{ChangeSet, ContentHit, FieldRegion, RenderOptions, RenderResult};
+use crate::types::{
+    ChangeSet, ContentHit, FieldRegion, QuillCheck, RenderOptions, RenderResult, TypstWorkspace,
+};
 use js_sys::{Array, Uint8Array};
 #[cfg(feature = "render")]
 use quillmark_content::units::Utf16;
@@ -601,6 +603,62 @@ impl Engine {
         render_result_to_ts(result, &kinds)
     }
 
+    /// Check `quill` alone: its load warnings and backend files, then its
+    /// empty document, blank form and example rendered in the backend's first
+    /// format. Every diagnostic on the example is an error, a warning
+    /// included. `today` reads as on `open`. The judgment every shell that
+    /// checks a quill makes, the native CLI's `check` among them.
+    #[wasm_bindgen(js_name = check)]
+    pub fn check(&self, quill: &Quill, today: Option<String>) -> Result<Ts<QuillCheck>, JsValue> {
+        let check = self.inner.check(&quill.inner, render_date(today)?);
+        to_ts_or_throw(&QuillCheck {
+            covered: check.covered.iter().map(|c| c.to_string()).collect(),
+            diagnostics: diags(check.diagnostics),
+        })
+    }
+
+    /// The files Typst's own tooling needs to compile `quill`'s plate against
+    /// `doc`'s data on `today`, with this engine's font library under `fonts/`:
+    /// `typst watch --root QUILL --package-path DIR/packages --font-path
+    /// DIR/fonts`. Under `standalone` the quill's own files are laid beside
+    /// them, so the directory compiles with Typst alone. Throws
+    /// `typst::wrong_backend` for a quill of another backend, and each plate
+    /// refusal a render raises.
+    #[wasm_bindgen(js_name = typstWorkspace)]
+    pub fn typst_workspace(
+        &self,
+        quill: &Quill,
+        doc: &Document,
+        standalone: Option<bool>,
+        today: Option<String>,
+    ) -> Result<Ts<TypstWorkspace>, JsValue> {
+        let workspace = self
+            .inner
+            .typst_workspace(
+                &quill.inner,
+                &doc.inner,
+                render_date(today)?,
+                standalone.unwrap_or(false),
+            )
+            .map_err(js_err)?;
+        to_ts_or_throw(&TypstWorkspace {
+            files: workspace
+                .files
+                .into_iter()
+                .map(|(path, bytes)| {
+                    let path = path
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    (path, serde_bytes::ByteBuf::from(bytes))
+                })
+                .collect(),
+            plate_file: workspace.plate_file,
+            warnings: diags(workspace.warnings),
+        })
+    }
+
     /// The output formats `quill`'s backend can emit; resolves the backend but
     /// compiles nothing. Throws `engine::backend_not_found` when no registered
     /// backend matches the quill's declared one.
@@ -798,6 +856,19 @@ impl Quill {
             .map_err(WasmError::from)
             .map_err(|e| e.to_js_value())?;
         serialize_or_throw(&diags, "conform")
+    }
+
+    /// The JSON a backend receives for `doc` on `today`, before it lowers it:
+    /// every declared field blank-filled, a `text` or `richtext` value as a
+    /// content object and a date as its string. Throws what a render's compile
+    /// throws on an invalid document. `today` reads as on `Engine.open`.
+    #[wasm_bindgen(js_name = compileData, unchecked_return_type = "Record<string, unknown>")]
+    pub fn compile_data(&self, doc: &Document, today: Option<String>) -> Result<JsValue, JsValue> {
+        let data = self
+            .inner
+            .compile_data(&doc.inner, render_date(today)?)
+            .map_err(js_err)?;
+        serialize_or_throw(&data, "compileData")
     }
 
     /// The resolved-value view of `doc`: the ABI under `reader.resolve()`. For

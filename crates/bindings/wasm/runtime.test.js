@@ -1661,3 +1661,35 @@ describe('the font library', () => {
     expect(() => new Engine({ fonts: ['Figtree'] })).toThrow('`fonts` must be an array of Uint8Array')
   })
 })
+
+describe('quillmark: the check and the Typst export', () => {
+  it('checks a quill alone, covering its empty and blank documents', async () => {
+    const quill = Quill.fromTree(makeQuill({ name: 'plain', plate: 'Hello' }))
+    const verdict = await new Engine().check(quill, '2026-03-14')
+    expect(verdict.covered.slice(0, 2)).toEqual(['empty', 'blank'])
+    expect(verdict.diagnostics.filter((d) => d.severity === 'error')).toEqual([])
+  }, 120000)
+
+  it('fails a quill whose plate does not render the empty document, by code', async () => {
+    const quill = makeRuntimeQuill()
+    const verdict = await new Engine().check(quill)
+    expect(verdict.covered).toEqual([])
+    expect(verdict.diagnostics.map((d) => d.code)).toContain('check::document_failed')
+  }, 120000)
+
+  it('exports the files Typst compiles a plate from, and the quill beside them standalone', async () => {
+    const engine = new Engine()
+    const quill = makeRuntimeQuill()
+    const doc = Document.parse(TEST_MARKDOWN)
+    const ws = await engine.typstWorkspace(quill, doc)
+    expect(ws.plateFile).toBe('plate.typ')
+    expect(Object.keys(ws.files).some((p) => p.startsWith('packages/local/quillmark-helper/'))).toBe(true)
+    const standalone = await engine.typstWorkspace(quill, doc, { standalone: true })
+    expect(standalone.files['plate.typ']).toBeInstanceOf(Uint8Array)
+  }, 120000)
+
+  it('compiles a document to the plate data', () => {
+    const data = makeRuntimeQuill().compileData(Document.parse(TEST_MARKDOWN), '2026-03-14')
+    expect(data.$quill).toBeDefined()
+  })
+})

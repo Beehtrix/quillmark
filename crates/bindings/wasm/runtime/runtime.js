@@ -701,6 +701,35 @@ export class Engine {
 
 	/**
 	 * @param {Quill} quill
+	 * @param {string} [today] the render date, `YYYY-MM-DD`
+	 * @returns {Promise<import('./runtime.d.ts').QuillCheck>}
+	 */
+	async check(quill, today) {
+		return this.#withQuill('engine.check(quill)', quill, ({ engine, quill: q }) =>
+			engine.check(q, today)
+		);
+	}
+
+	/**
+	 * @param {Quill} quill
+	 * @param {Document} doc
+	 * @param {{ standalone?: boolean }} [options]
+	 * @param {string} [today] the render date, `YYYY-MM-DD`
+	 * @returns {Promise<import('./runtime.d.ts').TypstWorkspace>}
+	 */
+	async typstWorkspace(quill, doc, options, today) {
+		rejectUnknownKeys(options, ['standalone'], 'typstWorkspace options');
+		return this.#withClones(
+			'engine.typstWorkspace(quill, doc)',
+			quill,
+			doc,
+			({ engine, quill: q, doc: d }) =>
+				engine.typstWorkspace(q, d, options?.standalone ?? undefined, today)
+		);
+	}
+
+	/**
+	 * @param {Quill} quill
 	 * @returns {Promise<void>}
 	 */
 	async load(quill) {

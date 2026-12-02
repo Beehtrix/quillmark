@@ -16,6 +16,8 @@ use std::sync::Arc;
 /// [`quill_from_path`](crate::quill_from_path).
 pub struct Engine {
     backends: HashMap<String, Arc<dyn Backend>>,
+    #[cfg(feature = "typst")]
+    library: Arc<quillmark_typst::FontLibrary>,
 }
 
 impl Engine {
@@ -37,16 +39,17 @@ impl Engine {
     ) -> Result<Self, RenderError> {
         // `mut` is unused when no backend features are enabled (e.g. a
         // Typst-less core build).
+        #[cfg(feature = "typst")]
+        let library = Arc::new(quillmark_typst::FontLibrary::new(fonts)?);
         #[allow(unused_mut)]
         let mut engine = Self {
             backends: HashMap::new(),
+            #[cfg(feature = "typst")]
+            library: Arc::clone(&library),
         };
 
         #[cfg(feature = "typst")]
-        {
-            let library = Arc::new(quillmark_typst::FontLibrary::new(fonts)?);
-            engine.register_backend(Box::new(quillmark_typst::TypstBackend::new(library)));
-        }
+        engine.register_backend(Box::new(quillmark_typst::TypstBackend::new(library)));
         #[cfg(not(feature = "typst"))]
         let _ = fonts;
 
@@ -150,6 +153,27 @@ impl Engine {
     /// The output formats `quill`'s backend can emit; compiles nothing.
     pub fn supported_formats(&self, quill: &Quill) -> Result<&'static [OutputFormat], RenderError> {
         Ok(self.resolve_backend(quill)?.supported_formats())
+    }
+
+    /// The files Typst's own tooling needs to compile `quill`'s plate against
+    /// `doc`'s data on `today`, with this engine's font library in `fonts/`
+    /// ([`quillmark_typst::workspace::workspace`]). Under `standalone` the
+    /// quill's own files are laid beside them, so the directory compiles with
+    /// Typst alone ([`quillmark_typst::workspace::standalone`]).
+    #[cfg(feature = "typst")]
+    pub fn typst_workspace(
+        &self,
+        quill: &Quill,
+        doc: &Document,
+        today: CalendarDate,
+        standalone: bool,
+    ) -> Result<quillmark_typst::workspace::Workspace, RenderError> {
+        let data = quill.compile_checked(doc, today)?;
+        if standalone {
+            quillmark_typst::workspace::standalone(quill, &data, &self.library)
+        } else {
+            quillmark_typst::workspace::workspace(quill, &data, &self.library)
+        }
     }
 
     /// The text faces a `font_family` mark may set in a session of `quill`:

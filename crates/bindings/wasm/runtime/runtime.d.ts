@@ -392,6 +392,26 @@ export interface ChangeSet {
 }
 
 /**
+ * {@link Engine.check}'s verdict on one quill: of `'empty'`, `'blank'` and
+ * `'example'`, the canonical documents that rendered, and every diagnostic the
+ * check drew, each once. Any error fails the quill; a strict gate fails a
+ * warning too.
+ */
+export interface QuillCheck {
+	covered: ('empty' | 'blank' | 'example')[];
+	diagnostics: Diagnostic[];
+}
+
+/** {@link Engine.typstWorkspace}'s files, each by its path from the workspace directory. */
+export interface TypstWorkspace {
+	files: Record<string, Uint8Array>;
+	/** The plate's path from the quill root. */
+	plateFile: string;
+	/** The quill's load warnings, the ones a render carries. */
+	warnings: Diagnostic[];
+}
+
+/**
  * A backend registry entry. `load` is the lazy thunk returning the
  * dynamically-imported backend build module, which is this package's own render
  * build: its exports are the package's, hence `unknown`. Overriding `load`
@@ -521,6 +541,29 @@ export declare class Engine {
 	 * `[]`.
 	 */
 	fontFaces(quill: Quill): Promise<FontFace[]>;
+
+	/**
+	 * Check `quill` alone: its load warnings and backend files, then its empty
+	 * document, blank form and example rendered in the backend's first format.
+	 * Every diagnostic on the example is an error, a warning included. The
+	 * judgment the native CLI's `quillmark check <quill>` makes. `today` reads
+	 * as on {@link open}.
+	 */
+	check(quill: Quill, today?: string): Promise<QuillCheck>;
+
+	/**
+	 * The files Typst's own tooling needs to compile `quill`'s plate against
+	 * `doc`'s data, with this engine's font library under `fonts/`. Under
+	 * `standalone` the quill's own files are laid beside them, so the directory
+	 * compiles with Typst alone. Rejects `typst::wrong_backend` for a quill of
+	 * another backend. `today` reads as on {@link open}.
+	 */
+	typstWorkspace(
+		quill: Quill,
+		doc: Document,
+		options?: { standalone?: boolean },
+		today?: string
+	): Promise<TypstWorkspace>;
 }
 
 /**

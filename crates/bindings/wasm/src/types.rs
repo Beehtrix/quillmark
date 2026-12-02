@@ -166,6 +166,35 @@ const _: () = {
     assert!(config.hashmap_as_object && config.missing_as_null);
 };
 
+/// The verdict `Engine.check` gives one quill: of `empty`, `blank` and
+/// `example`, the canonical documents that rendered, and every diagnostic the
+/// check drew, each once. Any error fails the quill; under a strict gate, any
+/// warning too.
+#[cfg(feature = "render")]
+#[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
+#[tsify(hashmap_as_object, missing_as_null)]
+#[serde(rename_all = "camelCase")]
+pub struct QuillCheck {
+    pub covered: Vec<String>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// The files Typst's own tooling needs to compile a quill's plate outside
+/// Quillmark, as `Engine.typstWorkspace` returns them.
+#[cfg(feature = "render")]
+#[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
+#[tsify(hashmap_as_object, missing_as_null)]
+#[serde(rename_all = "camelCase")]
+pub struct TypstWorkspace {
+    /// Each file by its path from the workspace directory.
+    #[tsify(type = "Record<string, Uint8Array>")]
+    pub files: std::collections::BTreeMap<String, serde_bytes::ByteBuf>,
+    /// The plate's path from the quill root.
+    pub plate_file: String,
+    /// The quill's load warnings, the ones a render carries.
+    pub warnings: Vec<Diagnostic>,
+}
+
 /// What a committed `LiveSession.update` changed. `dirtyPages` lists pages whose
 /// content differs from the previous compile, including pages the edit added;
 /// removed pages are implied by `pageCount`.

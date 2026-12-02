@@ -1,4 +1,4 @@
-//! Every subcommand, once, against a fixture quill. The bin carries
+//! Both subcommands, against fixture quills. The bin carries
 //! `test = false` (its name collides with the library crate), so these drive
 //! the built executable: arg parsing, exit status, and the bytes that land on
 //! stdout/stderr. Depth belongs to the core tests the commands delegate to.
@@ -34,23 +34,25 @@ fn ok(args: &[&str]) -> String {
     String::from_utf8(out.stdout).expect("stdout is UTF-8")
 }
 
-/// Each read-only command against a shipped quill: `schema` names taro's own
-/// field, so a generic or empty dump fails.
+/// A shipped quill passes `check` alone, and each verb the CLI no longer
+/// carries exits 2 naming where it went.
 #[test]
-fn read_commands_print_the_quill() {
+fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     let quill = taro();
-    for (args, needle) in [
-        (&["info"][..], "taro"),
-        (&["schema"], "ice_cream"),
-        (&["schema", "--authoring"], "\"ice_cream\""),
+    let stdout = ok(&["check", quill.to_str().unwrap()]);
+    assert!(stdout.starts_with("pass "), "{stdout}");
+    for (verb, instead) in [
+        ("validate", "quillmark check"),
+        ("info", "quillkit schema"),
+        ("schema", "quillkit schema"),
+        ("pack", "quillkit pack"),
+        ("workspace", "quillkit export"),
     ] {
-        let stdout = ok(&[args, &[quill.to_str().unwrap()]].concat());
-        assert!(
-            stdout.contains(needle),
-            "{args:?} omits {needle:?}: {stdout}"
-        );
+        let out = run(&[verb, quill.to_str().unwrap()]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{verb}: {stderr}");
+        assert!(stderr.contains(instead), "{verb}: {stderr}");
     }
-    ok(&["validate", quill.to_str().unwrap()]);
 }
 
 /// A document `usaf_memo` renders with a warning: a number where its
@@ -87,10 +89,9 @@ fn quill_with_config(yaml: &str) -> tempfile::TempDir {
     dir
 }
 
-/// One summary, not one per printer: the command writes its own, so the error
-/// it returns must not carry a second.
+/// A quill whose plate is missing fails `check` once, under one FAIL line.
 #[test]
-fn a_failing_validate_prints_one_summary() {
+fn a_failing_check_prints_one_verdict() {
     let dir = quill_with_config(
         r#"quill:
   name: broken
@@ -108,27 +109,30 @@ schema:
 "#,
     );
 
-    let out = run(&["validate", dir.path().to_str().unwrap()]);
+    let out = run(&["check", dir.path().to_str().unwrap()]);
     assert_eq!(
         out.status.code(),
         Some(1),
-        "a failing validate exited {:?}",
+        "a failing check exited {:?}",
         out.status.code()
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let summaries = stderr
-        .lines()
-        .filter(|line| line.contains("Validation failed"))
-        .count();
-    assert_eq!(summaries, 1, "expected one summary line: {stderr}");
+    assert_eq!(
+        stderr
+            .lines()
+            .filter(|line| line.starts_with("FAIL"))
+            .count(),
+        1,
+        "expected one verdict line: {stderr}"
+    );
+    assert!(stderr.contains("typst::plate_missing"), "{stderr}");
 }
 
 /// The plate contract, which only a render reaches: this plate indexes
 /// a card the seeded document carries and the empty document does not, so
-/// `render` and `validate --no-render` both pass it and the default check does
-/// not.
+/// `render` passes it and `check` does not.
 #[test]
-fn validate_renders_the_empty_document_a_seeded_render_would_miss() {
+fn check_renders_the_empty_document_a_seeded_render_would_miss() {
     let dir = quill_with_config(
         r#"quill:
   name: brittle
@@ -160,7 +164,7 @@ schema:
     .expect("write plate.typ");
     let path = dir.path().to_str().unwrap();
 
-    let out = run(&["validate", path]);
+    let out = run(&["check", path]);
     assert_eq!(
         out.status.code(),
         Some(1),
@@ -169,18 +173,26 @@ schema:
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.matches("cli::canonical_document_failed").count() == 1 && stderr.contains("empty"),
+        stderr.matches("check::document_failed").count() == 1
+            && stderr.contains("the empty document"),
         "the empty document alone should fail: {stderr}"
     );
 
-    ok(&["validate", path, "--no-render"]);
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    ok(&[
+        "render",
+        path,
+        "--blank",
+        "-o",
+        elsewhere.path().join("blank.pdf").to_str().unwrap(),
+    ]);
 }
 
 /// A warning on the example fails the quill, which it fails on no canonical
-/// document, and a config-only validate checks the example too. A root
-/// `example.md` is an ordinary file: the example is what the quill declares.
+/// document. A root `example.md` is an ordinary file, which warns: the example
+/// is what the quill declares.
 #[test]
-fn validate_fails_a_quill_whose_example_warns() {
+fn check_fails_a_quill_whose_example_warns() {
     let config = |body: &str| {
         format!(
             "quill:\n  name: w\n  version: 0.1.0\n  backend: typst\n  description: w\n\
@@ -196,13 +208,12 @@ fn validate_fails_a_quill_whose_example_warns() {
     )
     .expect("write example.md");
     let path = dir.path().to_str().unwrap();
-    let verbose = |expected: &str| {
-        let out = run(&["validate", path, "--no-render", "-v"]);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains(expected), "{stdout}");
-    };
 
-    verbose("Example: none");
+    let out = run(&["check", path]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    assert!(stderr.contains("check::example_file_ignored"), "{stderr}");
+    assert_eq!(run(&["check", path, "--strict"]).status.code(), Some(1));
 
     std::fs::write(
         dir.path().join("Quill.yaml"),
@@ -210,32 +221,21 @@ fn validate_fails_a_quill_whose_example_warns() {
     )
     .expect("write Quill.yaml");
 
-    verbose("Example: derived");
-    for args in [&["validate", path][..], &["validate", path, "--no-render"]] {
-        let out = run(args);
-        assert_eq!(
-            out.status.code(),
-            Some(1),
-            "{args:?} exited {:?}",
-            out.status.code()
-        );
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            stderr.contains("cli::example_not_clean"),
-            "{args:?}: {stderr}"
-        );
-        let declines = stderr.matches("backend::declined_construct").count();
-        assert_eq!(
-            declines, 1,
-            "{args:?} reports the image {declines} times: {stderr}"
-        );
-    }
+    let out = run(&["check", path]);
+    assert_eq!(out.status.code(), Some(1), "{:?}", out.status.code());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("check::example_not_clean"), "{stderr}");
+    let declines = stderr.matches("backend::declined_construct").count();
+    assert_eq!(
+        declines, 1,
+        "the image is reported {declines} times: {stderr}"
+    );
 }
 
 /// A backend load warning each canonical render repeats is reported once,
 /// whether the renders succeed or fail.
 #[test]
-fn validate_reports_a_load_warning_once() {
+fn check_reports_a_load_warning_once() {
     for plate in ["hi\n", "#nowhere\n"] {
         let dir = quill_with_config(
             "quill:\n  name: w\n  version: 0.1.0\n  backend: typst\n  description: w\n",
@@ -244,7 +244,7 @@ fn validate_reports_a_load_warning_once() {
         std::fs::create_dir_all(dir.path().join("packages/bare")).expect("mkdir");
         std::fs::write(dir.path().join("packages/bare/lib.typ"), "#let x = 1\n")
             .expect("write a package with no manifest");
-        let out = run(&["validate", dir.path().to_str().unwrap(), "-v"]);
+        let out = run(&["check", dir.path().to_str().unwrap()]);
         let text = String::from_utf8_lossy(&out.stdout).to_string()
             + &String::from_utf8_lossy(&out.stderr);
         assert_eq!(
@@ -255,10 +255,10 @@ fn validate_reports_a_load_warning_once() {
     }
 }
 
-/// `validate --no-render` still runs the plate check a render would, a quill
-/// holding no plate at all included.
+/// `check` runs the plate check a render would, a quill holding no plate at
+/// all included.
 #[test]
-fn validate_without_rendering_refuses_a_plate_a_render_refuses() {
+fn check_refuses_a_plate_a_render_refuses() {
     for (typst, plate) in [
         ("typst:\n  plate_file: tpl/../plate.typ\n", "plate.typ"),
         ("", "main.typ"),
@@ -267,7 +267,7 @@ fn validate_without_rendering_refuses_a_plate_a_render_refuses() {
             "quill:\n  name: d\n  version: 0.1.0\n  backend: typst\n  description: d\n{typst}"
         ));
         std::fs::write(dir.path().join(plate), "hi\n").expect("write the plate");
-        let out = run(&["validate", dir.path().to_str().unwrap(), "--no-render"]);
+        let out = run(&["check", dir.path().to_str().unwrap()]);
         assert_eq!(out.status.code(), Some(1), "{typst:?}");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
@@ -277,10 +277,10 @@ fn validate_without_rendering_refuses_a_plate_a_render_refuses() {
     }
 }
 
-/// `validate --no-render` reads an acroform quill's `Form.yaml` as `open`
-/// does: one absent or unparseable fails it.
+/// `check` reads an acroform quill's `Form.yaml` as `open` does: one absent
+/// or unparseable fails it.
 #[test]
-fn validate_without_rendering_refuses_a_form_spec_a_render_refuses() {
+fn check_refuses_a_form_spec_a_render_refuses() {
     let form = quillmark_fixtures::quills_path("sample_form");
     let quill = |spec: Option<(&str, &[u8])>| {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -295,9 +295,8 @@ fn validate_without_rendering_refuses_a_form_spec_a_render_refuses() {
     let spec = std::fs::read(form.join("Form.yaml")).expect("read Form.yaml");
 
     ok(&[
-        "validate",
+        "check",
         quill(Some(("Form.yaml", &spec))).path().to_str().unwrap(),
-        "--no-render",
     ]);
     for (spec, code) in [
         (None, "acroform::missing_form_spec"),
@@ -307,7 +306,7 @@ fn validate_without_rendering_refuses_a_form_spec_a_render_refuses() {
         ),
     ] {
         let dir = quill(spec);
-        let out = run(&["validate", dir.path().to_str().unwrap(), "--no-render"]);
+        let out = run(&["check", dir.path().to_str().unwrap()]);
         assert_eq!(out.status.code(), Some(1), "{code}");
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(stderr.contains(code), "{code}: {stderr}");
@@ -319,7 +318,7 @@ fn validate_without_rendering_refuses_a_form_spec_a_render_refuses() {
 fn an_unloadable_quill_is_not_an_invalid_argument() {
     let dir = quill_with_config("quill:\n  name: broken\n  backend: typst\n");
 
-    let out = run(&["validate", dir.path().to_str().unwrap()]);
+    let out = run(&["check", dir.path().to_str().unwrap()]);
     assert_eq!(
         out.status.code(),
         Some(1),
@@ -335,48 +334,6 @@ fn an_unloadable_quill_is_not_an_invalid_argument() {
         !stderr.contains("Invalid argument"),
         "a load failure is labelled an invalid argument: {stderr}"
     );
-}
-
-/// A packed quill is a quill path like its directory, except to `workspace`,
-/// which needs a directory for Typst's root; `pack` will not write into the
-/// quill it packs.
-#[test]
-fn pack_writes_a_bundle_every_command_reads() {
-    let dir = tempfile::tempdir().unwrap();
-    let bundle = dir.path().join("taro.quill");
-    let bundle = bundle.to_str().unwrap();
-    ok(&["pack", taro().to_str().unwrap(), "-o", bundle]);
-
-    let stdout = ok(&["schema", bundle]);
-    assert!(
-        stdout.contains("ice_cream"),
-        "schema omits ice_cream: {stdout}"
-    );
-    ok(&["validate", bundle]);
-
-    for args in [
-        vec![
-            "workspace",
-            bundle,
-            "-o",
-            dir.path().join("ws").to_str().unwrap(),
-        ],
-        vec![
-            "pack",
-            taro().to_str().unwrap(),
-            "-o",
-            taro().join("x.quill").to_str().unwrap(),
-        ],
-    ] {
-        let out = run(&args.iter().map(|a| &**a).collect::<Vec<_>>());
-        assert_eq!(
-            out.status.code(),
-            Some(1),
-            "`quillmark {}` succeeded",
-            args.join(" ")
-        );
-    }
-    assert!(!taro().join("x.quill").exists());
 }
 
 /// `-o` names a directory that does not exist yet, and the artifact still lands
@@ -415,11 +372,12 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
         "render",
         memo.to_str().unwrap(),
         doc.to_str().unwrap(),
-        "--stdout",
+        "-o",
+        "-",
     ]);
 
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "render --stdout failed: {stderr}");
+    assert!(out.status.success(), "render -o - failed: {stderr}");
     assert!(
         out.stdout.starts_with(b"%PDF-"),
         "stdout starts with {:?}, not PDF bytes",
@@ -436,7 +394,7 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
 }
 
 /// No unnumbered file sits beside the numbered pages, claiming to be the whole
-/// document, and `--stdout` refuses loudly rather than writing page one as the
+/// document, and `-o -` refuses loudly rather than writing page one as the
 /// document.
 #[test]
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
@@ -466,11 +424,15 @@ fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
         assert!(svg.contains("<svg"), "page {page} is not SVG");
     }
 
-    let out = run(&["render", quill, &doc, "-f", "svg", "--stdout"]);
-    assert!(!out.status.success(), "multi-page --stdout exited 0");
+    let out = run(&["render", quill, &doc, "-f", "svg", "-o", "-"]);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "multi-page -o - was not refused"
+    );
     assert!(
         out.stdout.is_empty(),
-        "a refused --stdout still wrote {} bytes",
+        "a refused -o - still wrote {} bytes",
         out.stdout.len()
     );
 }
@@ -559,7 +521,7 @@ fn check_lists_every_diagnostic_and_strict_fails_on_a_warning() {
         "a parse error passed check: {stderr}"
     );
     assert!(
-        stderr.contains("cli::unreadable_document")
+        stderr.contains("check::unreadable_document")
             && stderr.contains("parse::")
             && stderr.contains("validation::unknown_field"),
         "check stopped at a failing document: {stderr}"
@@ -742,16 +704,16 @@ schema:
         format!("#assert.eq(str(sys.version), \"{typst}\")\n"),
     )
     .expect("write plate.typ");
-    ok(&["validate", dir.path().to_str().unwrap()]);
+    ok(&["check", dir.path().to_str().unwrap()]);
 }
 
-/// Every command routes a typo'd path through the loader, which names the path
+/// Both commands route a typo'd path through the loader, which names the path
 /// rather than the `Quill.yaml` a directory that does not exist cannot be
 /// missing. Exit 1 rather than any non-zero code: a panic exits differently,
 /// so a script reading the status can tell a refusal from a crash.
 #[test]
 fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
-    for cmd in ["info", "schema", "validate"] {
+    for cmd in ["render", "check"] {
         let out = run(&[cmd, "/nonexistent/quill/path"]);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "`quillmark {cmd}`: {stderr}");
@@ -765,8 +727,8 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
 #[test]
 fn unknown_format_fails_loudly() {
     let quill = taro();
-    let out = run(&["render", quill.to_str().unwrap(), "-f", "odt", "--stdout"]);
-    assert!(!out.status.success(), "unknown format exited 0");
+    let out = run(&["render", quill.to_str().unwrap(), "-f", "odt", "-o", "-"]);
+    assert_eq!(out.status.code(), Some(2), "unknown format was not refused");
     assert!(
         !out.stderr.is_empty(),
         "unknown format wrote nothing to stderr"
@@ -788,19 +750,10 @@ fn the_output_extension_reconciles_with_the_format_flag() {
         .expect("render wrote the inferred file");
     assert!(svg.contains("<svg"), "-o inferred.SVG did not write SVG");
 
-    let out = run(&[
-        "render",
-        quill,
-        "-f",
-        "png",
-        "-o",
-        &path("clash.pdf"),
-        "--output-data",
-        &path("clash.json"),
-    ]);
+    let out = run(&["render", quill, "-f", "png", "-o", &path("clash.pdf")]);
     assert_eq!(
         out.status.code(),
-        Some(1),
+        Some(2),
         "-f png -o clash.pdf was not refused"
     );
     let written: Vec<_> = std::fs::read_dir(dir.path())
@@ -815,8 +768,8 @@ fn the_output_extension_reconciles_with_the_format_flag() {
     assert!(svg.contains("<svg"), "-f svg -o page.bin did not write SVG");
 }
 
-/// `--format` parses case-insensitively, and the derived filename takes the
-/// parsed format's id, not the flag as typed.
+/// `--format` parses case-insensitively, and the derived filename is the
+/// quill's name and the parsed format's id, not the flag as typed.
 #[test]
 fn format_casing_does_not_reach_the_output_filename() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -824,7 +777,7 @@ fn format_casing_does_not_reach_the_output_filename() {
 
     let out = cli()
         .current_dir(dir.path())
-        .args(["render", quill.to_str().unwrap(), "-f", "PDF", "--quiet"])
+        .args(["render", quill.to_str().unwrap(), "-f", "PDF"])
         .output()
         .expect("the built binary is executable");
     assert!(
@@ -834,8 +787,8 @@ fn format_casing_does_not_reach_the_output_filename() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        dir.path().join("example.pdf").is_file(),
-        "example.pdf missing; dir holds {:?}",
+        dir.path().join("taro.pdf").is_file(),
+        "taro.pdf missing; dir holds {:?}",
         std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
@@ -843,14 +796,22 @@ fn format_casing_does_not_reach_the_output_filename() {
     );
 }
 
-/// `--quiet` silences both streams a successful render writes: the warning on
-/// stderr and the destination line on stdout.
+/// `--json` prints one report and nothing else, on success and on a refusal,
+/// and the old spellings fail naming their replacements.
 #[test]
-fn quiet_silences_the_warning_and_the_destination_line() {
+fn json_prints_one_report_and_old_spellings_name_their_replacements() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = warning_doc(&dir);
     let out_path = dir.path().join("out.pdf");
     let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let report = |out: &Output| -> serde_json::Value {
+        assert!(
+            out.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).expect("stdout is one JSON object")
+    };
 
     let out = run(&[
         "render",
@@ -858,20 +819,92 @@ fn quiet_silences_the_warning_and_the_destination_line() {
         doc.to_str().unwrap(),
         "-o",
         out_path.to_str().unwrap(),
-        "--quiet",
+        "--json",
     ]);
-
     assert!(out.status.success(), "exited {:?}", out.status.code());
+    let said = report(&out);
+    assert_eq!(said["ok"], true);
+    assert_eq!(said["files"][0], out_path.to_str().unwrap());
     assert!(
-        out.stderr.is_empty(),
-        "--quiet let the warning through:\n{}",
-        String::from_utf8_lossy(&out.stderr)
+        said["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "conform::field_decode" && d["severity"] == "warning"),
+        "{said}"
     );
-    assert!(
-        out.stdout.is_empty(),
-        "--quiet let the destination line through:\n{}",
-        String::from_utf8_lossy(&out.stdout)
+
+    let out = run(&["render", memo.to_str().unwrap(), "-f", "odt", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(report(&out)["ok"], false);
+
+    for (flag, instead) in [
+        (&["--stdout"][..], "-o -"),
+        (&["--quiet"], "--json"),
+        (&["--seed"], "--blank"),
+        (&["--output-data", "d.json"], "compile_data"),
+    ] {
+        let out = run(&[&["render", memo.to_str().unwrap()][..], flag].concat());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{flag:?}: {stderr}");
+        assert!(stderr.contains(instead), "{flag:?}: {stderr}");
+    }
+}
+
+/// With no document `render` writes the quill's example, or under `--blank`
+/// its blank form, as `<quill>.<format>`; a document's file lands beside it.
+#[test]
+fn render_names_its_file_after_the_quill_or_beside_the_document() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let in_dir = |args: &[&str]| {
+        let out = cli()
+            .current_dir(dir.path())
+            .args(args)
+            .output()
+            .expect("the built binary is executable");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).expect("stdout is UTF-8")
+    };
+    assert_eq!(
+        in_dir(&["render", memo.to_str().unwrap()]).trim(),
+        "usaf_memo.pdf"
     );
+    let example = std::fs::read(dir.path().join("usaf_memo.pdf")).expect("written");
+    in_dir(&["render", memo.to_str().unwrap(), "--blank"]);
+    let blank = std::fs::read(dir.path().join("usaf_memo.pdf")).expect("written");
+    assert_ne!(example, blank, "--blank rendered the example");
+
+    let doc = warning_doc(&dir);
+    in_dir(&[
+        "render",
+        memo.to_str().unwrap(),
+        doc.to_str().unwrap(),
+        "-f",
+        "docx",
+    ]);
+    assert!(dir.path().join("warning.docx").is_file());
+
+    for args in [
+        vec![
+            "render",
+            memo.to_str().unwrap(),
+            doc.to_str().unwrap(),
+            "--blank",
+        ],
+        vec![
+            "render",
+            memo.to_str().unwrap(),
+            "-o",
+            dir.path().to_str().unwrap(),
+        ],
+    ] {
+        assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+    }
 }
 
 /// `--today` is the render date a `today` field renders as; without it the CLI
@@ -899,11 +932,6 @@ schema:
     )
     .expect("write plate.typ");
     let quill = dir.path().to_str().unwrap();
-    let data = |name: &str| -> serde_json::Value {
-        let file = dir.path().join(name);
-        serde_json::from_str(&std::fs::read_to_string(file).expect("data written"))
-            .expect("data is JSON")
-    };
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
 
     ok(&[
@@ -913,123 +941,18 @@ schema:
         "2026-03-14",
         "-o",
         &path("pinned.svg"),
-        "--output-data",
-        &path("pinned.json"),
     ]);
-    assert_eq!(data("pinned.json")["issued"], "2026-03-14");
-
-    ok(&[
-        "render",
-        quill,
-        "-o",
-        &path("local.svg"),
-        "--output-data",
-        &path("local.json"),
-    ]);
-    let local = data("local.json")["issued"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    assert!(
-        local.parse::<quillmark::CalendarDate>().is_ok(),
-        "{local:?} is not a date"
-    );
-
-    ok(&["validate", quill]);
+    ok(&["render", quill, "-o", &path("local.svg")]);
+    ok(&["check", quill]);
     assert_eq!(
         run(&["render", quill, "--today", "today"]).status.code(),
         Some(2)
     );
 }
 
-/// `workspace` writes the helper package where the printed `--package-path`
-/// points, and the command names the quill's plate and dates the compile at
-/// noon UTC of the render date, attached by `=` so a date before 1970 reads as
-/// a value rather than a flag.
+/// file. The load's warning prints with the others ahead of that error.
 #[test]
-fn workspace_writes_the_helper_and_prints_the_typst_command() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let out = dir.path().join("ws");
-    let quill = taro();
-    let command = |today: &str| {
-        let stdout = ok(&[
-            "workspace",
-            quill.to_str().unwrap(),
-            "-o",
-            out.to_str().unwrap(),
-            "--today",
-            today,
-        ]);
-        stdout
-            .lines()
-            .find(|l| l.starts_with("typst watch"))
-            .unwrap_or_else(|| panic!("no typst command: {stdout}"))
-            .to_owned()
-    };
-    let current = command("2026-03-14");
-    assert!(
-        out.join("packages/local/quillmark-helper/0.2.0/lib.typ")
-            .is_file()
-    );
-    assert!(
-        current.contains(&format!(
-            "--package-path {}",
-            out.join("packages").display()
-        )) && current.contains(&quill.join("plate.typ").display().to_string())
-            && current.contains("--creation-timestamp=1773489600 "),
-        "{current}"
-    );
-    let early = command("1969-12-31");
-    assert!(early.contains("--creation-timestamp=-43200 "), "{early}");
-}
-
-/// `--standalone` takes a bundle, writes the quill beside the workspace, and
-/// prints a command that names only paths inside the directory.
-#[test]
-fn workspace_standalone_writes_a_directory_that_names_no_quill() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let bundle = dir.path().join("taro.quill");
-    ok(&[
-        "pack",
-        taro().to_str().unwrap(),
-        "-o",
-        bundle.to_str().unwrap(),
-    ]);
-    let out = dir.path().join("ws");
-    let export = || {
-        run(&[
-            "workspace",
-            bundle.to_str().unwrap(),
-            "--standalone",
-            "-o",
-            out.to_str().unwrap(),
-        ])
-    };
-    let first = export();
-    let stdout = String::from_utf8_lossy(&first.stdout);
-    assert!(first.status.success(), "{stdout}");
-    assert!(out.join("plate.typ").is_file());
-    assert!(
-        out.join("packages/local/quillmark-helper/0.2.0/lib.typ")
-            .is_file()
-    );
-    let command = stdout
-        .lines()
-        .find(|l| l.contains("typst compile"))
-        .unwrap_or_else(|| panic!("no typst command: {stdout}"));
-    assert!(
-        command.starts_with(&format!("cd {} && ", out.display()))
-            && command.contains("--package-path packages --font-path fonts ")
-            && command.ends_with(" plate.typ"),
-        "{command}"
-    );
-    assert!(export().status.success(), "a second export was refused");
-}
-
-/// file. The load's warning prints with the others ahead of that error, and
-/// `workspace`, which compiles nothing, prints it too.
-#[test]
-fn a_skipped_package_warns_on_a_failed_render_and_on_workspace() {
+fn a_skipped_package_warns_on_a_failed_render() {
     let dir = quill_with_config(
         "quill:\n  name: pkg\n  version: 0.1.0\n  backend: typst\n  description: d\n\
          typst:\n  plate_file: plate.typ\n",
@@ -1057,75 +980,5 @@ fn a_skipped_package_warns_on_a_failed_render_and_on_workspace() {
     assert!(
         at("typst::package_manifest") < at("typst::file_not_found"),
         "{stderr}"
-    );
-
-    let out = run(&["workspace", quill, "-o", &path("ws")]);
-    assert!(out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("typst::package_manifest"),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-/// A workspace inside the quill would load as quill files on the next read, so
-/// `workspace` refuses one and writes nothing.
-#[test]
-fn workspace_refuses_a_directory_inside_the_quill() {
-    let dir = quill_with_config(
-        "quill:\n  name: w\n  version: 0.1.0\n  backend: typst\n  description: w\n\
-         typst:\n  plate_file: plate.typ\n",
-    );
-    std::fs::write(dir.path().join("plate.typ"), "hi\n").expect("write plate.typ");
-    let quill = dir.path().to_str().unwrap();
-    let inside = dir.path().join("sub/../ws");
-    let out = run(&["workspace", quill, "-o", inside.to_str().unwrap()]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(!dir.path().join("ws").exists());
-}
-
-/// A second export into the same directory leaves nothing of the first, and a
-/// directory holding a file no export wrote is refused untouched.
-#[test]
-fn workspace_replaces_an_earlier_export_and_refuses_a_foreign_one() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let out = dir.path().join("ws");
-    let (quill, out_arg) = (taro(), out.to_str().unwrap());
-    ok(&["workspace", quill.to_str().unwrap(), "-o", out_arg]);
-    let stale = out.join("fonts/stale.ttf");
-    std::fs::write(&stale, b"x").expect("write stale font");
-    ok(&["workspace", quill.to_str().unwrap(), "-o", out_arg]);
-    assert!(!stale.exists());
-
-    let foreign = dir.path().join("home");
-    std::fs::create_dir_all(&foreign).expect("mkdir");
-    std::fs::write(foreign.join("plate.typ"), b"mine").expect("write file");
-    let refused = run(&[
-        "workspace",
-        quill.to_str().unwrap(),
-        "-o",
-        foreign.to_str().unwrap(),
-    ]);
-    assert_eq!(refused.status.code(), Some(1));
-    assert_eq!(std::fs::read(foreign.join("plate.typ")).unwrap(), b"mine");
-}
-
-/// A path the shell would split is quoted in the printed command.
-#[test]
-fn workspace_quotes_a_path_with_a_space() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let out = dir.path().join("my ws");
-    let stdout = ok(&[
-        "workspace",
-        taro().to_str().unwrap(),
-        "-o",
-        out.to_str().unwrap(),
-    ]);
-    assert!(
-        stdout.contains(&format!(
-            "--package-path '{}'",
-            out.join("packages").display()
-        )),
-        "{stdout}"
     );
 }

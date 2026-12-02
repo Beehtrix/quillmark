@@ -212,7 +212,7 @@ Then run the gate:
 npm test
 ```
 
-`quillkit check` renders the quill's blank document and its example document. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
+`quillkit check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
 
 ## 8. Render to a file
 
@@ -220,10 +220,10 @@ npm test
 
 ```sh
 npx quillkit render letter               # the example document, as a PDF
-npx quillkit render letter --seed --png  # the blank document, one PNG per page
+npx quillkit render letter --blank -f png  # the blank document, one PNG per page
 ```
 
-The `quillmark` CLI inspects a quill and checks documents against it, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md`, then from the quiver's root:
+The native `quillmark` CLI renders and checks the same way, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md`, then from the quiver's root:
 
 ```sh
 quillmark render quills/letter/0.1.0 draft.md -o letter.pdf
