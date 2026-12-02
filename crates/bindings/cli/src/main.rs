@@ -38,10 +38,10 @@ enum Commands {
 /// The verbs this binary no longer carries, each with where it went.
 const GONE: &[(&str, &str)] = &[
     ("validate", "quillmark check <quill>"),
-    ("info", "npx quillkit schema <quill>"),
-    ("schema", "npx quillkit schema <quill>"),
-    ("pack", "npx quillkit pack <quill>"),
-    ("workspace", "npx quillkit export <quill>"),
+    ("info", "read quill.schema in the quillmark library on npm or PyPI"),
+    ("schema", "read quill.schema in the quillmark library on npm or PyPI"),
+    ("pack", "call quill.toBundle() in the quillmark library on npm"),
+    ("workspace", "call engine.typstWorkspace() in the quillmark library on npm"),
 ];
 
 fn main() {

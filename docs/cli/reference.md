@@ -27,7 +27,7 @@ cargo install quillmark-cli --locked
 
 ## Commands
 
-The native CLI has two commands, `render` and `check`. [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same exit code, report and files, and adds the rest (`studio`, `schema`, `pack`, `export`, …). `quillmark --help` says so.
+The native CLI has two commands, `render` and `check`. [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same exit code, report and files, and adds `adopt` and the quiver tools (`init`, `serve`, `build`, `preview`). `quillmark --help` says so.
 
 Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle.
 
@@ -145,9 +145,9 @@ A removed command exits `2` and names its replacement:
 | Command | Instead |
 | --- | --- |
 | `quillmark validate <quill>` | `quillmark check <quill>` |
-| `quillmark schema <quill>`, `quillmark info <quill>` | `npx quillkit schema <quill>` |
-| `quillmark pack <quill>` | `npx quillkit pack <quill>` |
-| `quillmark workspace <quill>` | `npx quillkit export <quill>` |
+| `quillmark schema <quill>`, `quillmark info <quill>` | `quill.schema` in the `quillmark` library on npm or PyPI |
+| `quillmark pack <quill>` | `quill.toBundle()` in the `quillmark` library on npm |
+| `quillmark workspace <quill>` | `engine.typstWorkspace()` in the `quillmark` library on npm |
 
 `render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
 

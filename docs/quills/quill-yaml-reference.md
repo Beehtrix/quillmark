@@ -1016,6 +1016,5 @@ Quillmark emits a public schema contract derived from `Quill.yaml`. Accessors:
 - Rust: `QuillConfig::schema()` (JSON) / `QuillConfig::schema_yaml()` (YAML)
 - Python: `quill.schema` (structured dict)
 - WASM: `quill.schema` (JSON)
-- CLI: `npx quillkit schema <path>`
 
 `ui:` hints are preserved verbatim in the output.
