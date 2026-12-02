@@ -2,12 +2,14 @@
 
 ## v0.145.0 - 2026-12-02
 
-Upgrade path: [0.144 → 0.145](docs/migrations/0.144-to-0.145.md). The native `quillmark` CLI keeps `render` and `check`, in the grammar quillkit shares: `validate` is `check <quill>`, `schema`, `info`, `pack` and `workspace` move to quillkit, `render` with no document renders the quill's example, and a wrong invocation exits `2`. Word export keeps what a template prints where it differs from what Quillmark reads: an equation a show rule renumbers or rewrites, as the `equate` package does, is a picture, and a placed picture that text is set over sits behind that text.
+Upgrade path: [0.144 → 0.145](docs/migrations/0.144-to-0.145.md). The native `quillmark` CLI keeps `render` and `check`, in the grammar quillkit shares: `validate` is `check <quill>`, `schema`, `info`, `pack` and `workspace` leave the command line for the library API, `render` with no document renders the quill's example, and a wrong invocation exits `2`. Word export keeps what a template prints where it differs from what Quillmark reads: an equation a show rule renumbers or rewrites, as the `equate` package does, is a picture, and a placed picture that text is set over sits behind that text, and a paragraph that breaks into the next column stays in its column.
 
 - feat(cli)!: cut the native CLI to `render` and `check` over one core check, `Engine::check` in Rust and `Engine.check` in the npm package; `cli::` check codes become `check::` (#2630)
 - fix(cli): print a refused invocation as a JSON report under `--json` (#2630)
+- fix(cli): a removed verb names the library API that replaces it (#2635)
 - fix(docx): carry an equation whose show rule changes what it prints as a picture, where it printed the wrong number or a label's text (#2632)
 - fix(docx): anchor a placed picture behind the text Typst paints over it, so a cover image no longer hides a title (#2632)
+- fix(docx): measure a paragraph's indent from the lines in its first column, so one that breaks into the next column is not set across both (#2636)
 
 ## v0.144.0 - 2026-12-01
 
