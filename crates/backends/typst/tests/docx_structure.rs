@@ -2348,3 +2348,31 @@ fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
     assert!(fills(&w, "Text", "pPr").is_empty());
     assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 1);
 }
+
+#[test]
+fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => [shown (1a)]\n\
+         $ x = y $\n"
+    ));
+    assert!(office_math(&w).is_empty(), "{:?}", office_math(&w));
+    assert!(w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_placed_picture_painted_under_later_text_lies_behind_it() {
+    let w = render(&format!(
+        "{PAGE}#place(polygon(fill: red, (0pt, 0pt), (240pt, 0pt), (120pt, 200pt)))\n\
+         #place(right + bottom, polygon(fill: blue, (0pt, 0pt), (20pt, 0pt), (10pt, 20pt)))\n\
+         Over the triangle.\n"
+    ));
+    let behind: Vec<bool> = w
+        .body_drawings()
+        .into_iter()
+        .filter(|(_, d)| d.anchored)
+        .map(|(_, d)| d.behind)
+        .collect();
+    assert_eq!(behind, [true, false], "{:?}", w.body_drawings());
+    assert!(w.texts().iter().any(|t| t == "Over the triangle."));
+}

@@ -55,6 +55,17 @@ const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
 /// The largest size of the text `frame` sets, which in an equation is the
 /// size of all but its scripts.
+/// The letters and digits `frame` paints, each as often as it paints it.
+fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
+    for (_, item) in frame.items() {
+        match item {
+            FrameItem::Text(t) => out.extend(t.text.chars().filter(|c| c.is_alphanumeric())),
+            FrameItem::Group(g) => painted_letters(&g.frame, out),
+            _ => {}
+        }
+    }
+}
+
 fn text_size(frame: &Frame) -> Option<f64> {
     frame
         .items()
@@ -214,12 +225,26 @@ impl Reader<'_> {
         span: Option<(f64, f64)>,
     ) -> Option<ItemKind> {
         let (body, number) = super::math::office_math(eq, self.world, self.flow)?;
-        let r = ink_box(group, Point::zero(), ts)?;
-        let (x0, x1) = span.map_or((r.x0, r.x1), |(a, b)| (a.min(r.x0), b.max(r.x1)));
-        let rect = Rect { x0, x1, ..r };
         let FrameItem::Group(g) = group else {
             return None;
         };
+        let mut painted = Vec::new();
+        painted_letters(&g.frame, &mut painted);
+        let mut read = super::math::letters(&body);
+        read.extend(
+            number
+                .iter()
+                .flat_map(|n| n.chars())
+                .filter(|c| c.is_alphanumeric()),
+        );
+        painted.sort_unstable();
+        read.sort_unstable();
+        if painted != read {
+            return None;
+        }
+        let r = ink_box(group, Point::zero(), ts)?;
+        let (x0, x1) = span.map_or((r.x0, r.x1), |(a, b)| (a.min(r.x0), b.max(r.x1)));
+        let rect = Rect { x0, x1, ..r };
         let size = text_size(&g.frame)? * ts.sy.get().abs();
         let start = matches!(
             eq.number_align.get(StyleChain::default()),

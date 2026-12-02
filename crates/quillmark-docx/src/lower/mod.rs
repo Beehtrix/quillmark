@@ -679,7 +679,11 @@ impl<'a> Lower<'a> {
                     self.footer_floats.push(n);
                     return Vec::new();
                 }
+                let under = self.under_later_text(n);
                 let mut drawings = self.text_box(n, ctx);
+                if let Some(Placement::Anchor(a)) = drawings.first_mut().map(|d| &mut d.placement) {
+                    a.behind_text |= under;
+                }
                 if float {
                     if let Some(Placement::Anchor(a)) =
                         drawings.first_mut().map(|d| &mut d.placement)
@@ -746,6 +750,33 @@ impl<'a> Lower<'a> {
             | NodeKind::Quote
             | NodeKind::Raw => self.children(n, ctx),
         }
+    }
+
+    /// Whether `n` holds no text and text painted after it on its page,
+    /// outside it, overlaps it: Typst sets that text over it, and Word sets
+    /// running text over only what lies behind it.
+    fn under_later_text(&self, n: NodeId) -> bool {
+        let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
+            return false;
+        };
+        let inside: std::collections::HashSet<NodeId> = self.doc.subtree(n).into_iter().collect();
+        let items = &self.doc.pages[page as usize].items;
+        let Some(last) = items.iter().rposition(|i| inside.contains(&i.node)) else {
+            return false;
+        };
+        if items
+            .iter()
+            .any(|i| inside.contains(&i.node) && matches!(i.kind, ItemKind::Text(_)))
+        {
+            return false;
+        }
+        items[last + 1..].iter().any(|i| match &i.kind {
+            ItemKind::Text(t) if !inside.contains(&i.node) => {
+                let [x, y] = t.origin;
+                x < rect.x1 && x + t.width > rect.x0 && y - t.size < rect.y1 && y > rect.y0
+            }
+            _ => false,
+        })
     }
 
     /// A table of contents: its title paragraphs, then one field whose

@@ -19,8 +19,8 @@ failed=0
 for quill in crates/fixtures/resources/quills/*/*/; do
   name="$(basename "$(dirname "$quill")")"
   grep -q '^ *backend: typst' "$quill/Quill.yaml" || continue
-  "$quillmark" render "$quill" --quiet --today 2026-01-01 -o "$out/$name.pdf"
-  "$quillmark" render "$quill" --quiet --today 2026-01-01 -o "$out/$name.docx"
+  "$quillmark" render "$quill" --today 2026-01-01 -o "$out/$name.pdf"
+  "$quillmark" render "$quill" --today 2026-01-01 -o "$out/$name.docx"
   if ! soffice --headless "-env:UserInstallation=file://$out/profile" \
       --convert-to pdf --outdir "$out/word" "$out/$name.docx" >/dev/null 2>&1 \
       || [ ! -s "$out/word/$name.pdf" ]; then
