@@ -201,7 +201,7 @@ fn read_document(quill: &quillmark::Quill, path: &Path) -> Result<(Document, Vec
 
 /// An `-o` extension that names a format is a second statement of it: it
 /// supplies an omitted `-f` and must agree with a given one. Any other
-/// extension names no format and is written as given.
+/// extension needs `-f`, and the file is then written as given.
 fn resolve_format(flag: Option<&str>, output: Option<&Path>) -> Result<OutputFormat> {
     let flag = flag
         .map(str::parse::<OutputFormat>)
@@ -219,6 +219,10 @@ fn resolve_format(flag: Option<&str>, output: Option<&Path>) -> Result<OutputFor
                 path.display()
             )))
         }
+        (None, None) if let Some(path) = output => Err(CliError::InvalidArgument(format!(
+            "-o {} names no format: give it a .pdf, .docx, .png or .svg extension, or pass -f",
+            path.display()
+        ))),
         (flag, named) => Ok(flag
             .or(named.map(|(format, _)| format))
             .unwrap_or(OutputFormat::Pdf)),
