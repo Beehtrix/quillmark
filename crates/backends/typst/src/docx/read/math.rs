@@ -59,6 +59,73 @@ pub(super) fn office_math(
     Some((body, number))
 }
 
+/// The letters and digits `row` sets, each as often as it sets it.
+pub(super) fn letters(row: &[Math]) -> Vec<char> {
+    let mut out = Vec::new();
+    collect_letters(row, &mut out);
+    out
+}
+
+fn collect_letters(row: &[Math], out: &mut Vec<char>) {
+    let text = |s: &str, out: &mut Vec<char>| out.extend(s.chars().filter(|c| c.is_alphanumeric()));
+    for m in row {
+        match m {
+            Math::Run(s) | Math::Text(s) => text(s, out),
+            Math::Frac { num, den, .. } => {
+                collect_letters(num, out);
+                collect_letters(den, out);
+            }
+            Math::Scripts { base, sub, sup }
+            | Math::Limits {
+                base,
+                under: sub,
+                over: sup,
+            } => {
+                collect_letters(base, out);
+                sub.iter().chain(sup).for_each(|r| collect_letters(r, out));
+            }
+            Math::PreScripts { base, sub, sup } => {
+                collect_letters(base, out);
+                collect_letters(sub, out);
+                collect_letters(sup, out);
+            }
+            Math::Func { name, body } => {
+                collect_letters(name, out);
+                collect_letters(body, out);
+            }
+            Math::Nary {
+                chr,
+                sub,
+                sup,
+                body,
+                ..
+            } => {
+                text(chr, out);
+                sub.iter().chain(sup).for_each(|r| collect_letters(r, out));
+                collect_letters(body, out);
+            }
+            Math::Radical { index, body } => {
+                index.iter().for_each(|r| collect_letters(r, out));
+                collect_letters(body, out);
+            }
+            Math::Delim { open, close, body } => {
+                text(open, out);
+                text(close, out);
+                collect_letters(body, out);
+            }
+            Math::Accent { chr, base } | Math::GroupChr { chr, base, .. } => {
+                text(chr, out);
+                collect_letters(base, out);
+            }
+            Math::Bar { base, .. } | Math::Strike { base, .. } => collect_letters(base, out),
+            Math::Matrix { rows, .. } => {
+                rows.iter().flatten().for_each(|c| collect_letters(c, out))
+            }
+            Math::Lines(lines) => lines.iter().for_each(|l| collect_letters(l, out)),
+        }
+    }
+}
+
 fn row(item: &MathItem) -> Option<Vec<Math>> {
     let mut out = Vec::new();
     items(item.as_slice(), &mut out)?;

@@ -2348,3 +2348,14 @@ fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
     assert!(fills(&w, "Text", "pPr").is_empty());
     assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 1);
 }
+
+#[test]
+fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => [shown (1a)]\n\
+         $ x = y $\n"
+    ));
+    assert!(office_math(&w).is_empty(), "{:?}", office_math(&w));
+    assert!(w.has("docx::rasterized"), "{:?}", w.codes);
+}
