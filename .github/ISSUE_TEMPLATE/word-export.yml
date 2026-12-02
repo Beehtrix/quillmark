@@ -1,0 +1,49 @@
+name: Word export from Typst
+description: A Typst project or template came out wrong in Word through `quillkit adopt` and `render`.
+labels: ["bug", "docx"]
+body:
+  - type: markdown
+    attributes:
+      value: The fastest fix starts from your files. Attach them, or a smaller project that shows the same thing.
+  - type: input
+    id: template
+    attributes:
+      label: Typst template or project
+      description: "A Typst Universe template as `@preview/name:version`, or a link to your project. Leave empty if you attach the files below."
+  - type: textarea
+    id: typ
+    attributes:
+      label: The .typ files
+      description: Drag in a zip of the project, or paste `main.typ` if it is the whole document.
+      render: typst
+    validations:
+      required: true
+  - type: textarea
+    id: warnings
+    attributes:
+      label: What render printed
+      description: "Paste everything `npx quillkit render -o out.docx` printed, warnings included (codes such as `docx::ink_dropped`). Running it with `--json` gives the same as one report."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong in Word
+      description: What the Typst PDF shows, and what the Word file shows instead. A screenshot of each helps most.
+    validations:
+      required: true
+  - type: input
+    id: opened_in
+    attributes:
+      label: Opened in
+      description: "Word for Windows, Word for Mac, Word on the web, LibreOffice, Google Docs, Pages, with its version if you know it."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: quillkit version
+      description: "`npx quillkit --version`"
+    validations:
+      required: true

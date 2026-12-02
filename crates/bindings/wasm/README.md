@@ -4,6 +4,8 @@ WebAssembly bindings for Quillmark.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
+This is the library. The command line is [quillkit](https://www.npmjs.com/package/quillkit): `npx quillkit adopt main.typ`, then `npx quillkit render -o paper.docx`, turns a Typst project into a Word file. The native binary is `cargo install quillmark-cli`.
+
 Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Overview
@@ -38,18 +40,35 @@ import { init, Engine } from "quillmark";
 
 const { Quill } = await init(); // see Initialization
 
-const quill = Quill.fromTree(tree);   // no engine needed: build + validate
-const engine = new Engine();          // loads a backend lazily on first render
+// A quill is its files by path: Quill.yaml, the plate, and any assets.
+const text = (s: string) => new TextEncoder().encode(s);
+const quill = Quill.fromTree(new Map([   // no engine needed: build + validate
+  ["Quill.yaml", text(`quill:
+  name: letter
+  version: 0.1.0
+  backend: typst
+  description: A letter with a title
+typst:
+  plate_file: plate.typ
+schema:
+  main:
+    fields:
+      title:
+        type: text
+`)],
+  ["plate.typ", text(`#import "@local/quillmark-helper:0.2.0" as qm
+#qm.ink(qm.data, "title")
+`)],
+]));
 
-const markdown = `~~~
-$quill: my_quill
-$kind: main
-title: My Document
+const doc = quill.parse(`~~~
+$quill: letter
+title: Hello
 ~~~
 
-# Hello`;
-
-const doc = quill.parse(markdown);
+Body.
+`);
+const engine = new Engine();          // loads a backend lazily on first render
 const result = await engine.render(quill, doc, { format: "pdf" });
 ```
 
