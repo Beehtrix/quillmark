@@ -25,6 +25,7 @@ npx quillkit serve --open
 | Verb                      | What it does                                                               |
 | ------------------------- | -------------------------------------------------------------------------- |
 | `quillkit init [<dir>]`   | write a new quiver holding one starter quill                               |
+| `quillkit adopt <main.typ>` | make a Typst project, or a Typst Universe template with `-o`, a quill |
 | `quillkit check [<quill>] [docs…]` | render each quill's empty, blank and example documents, or check documents against a quill, and fail on an error or on a warning the example draws |
 | `quillkit render <quill>` | render one quill's document to a PDF, a Word file or PNGs, with no browser |
 | `quillkit serve [target]` | serve the target over the quiver, and repack it whenever a file is saved   |
