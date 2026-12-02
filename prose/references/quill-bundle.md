@@ -79,4 +79,4 @@ A tree that reads and does not load fails as the in-memory constructor fails, `q
 | Rust (`quillmark`) | `quill_from_path` on a `.quill` file | — |
 | WASM (`quillmark` on npm) | `Quill.fromBundle(Uint8Array)` | `quill.toBundle()` |
 | Python | `Quill.from_bundle(bytes)`, `Quill.from_path` on a `.quill` file | `quill.to_bundle()` |
-| CLI | every command taking a quill path | `npx quillkit pack` |
+| CLI | every command taking a quill path | — |
