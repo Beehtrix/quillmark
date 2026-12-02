@@ -133,6 +133,13 @@ pub(super) fn rgb(paint: &Paint) -> Rgb {
     }
 }
 
+pub(super) fn opacity(paint: &Paint) -> f64 {
+    match paint {
+        Paint::Solid(c) => c.alpha().map_or(1.0, f64::from),
+        _ => 1.0,
+    }
+}
+
 pub(super) fn transformed(pos: Point, lo: Point, hi: Point, ts: Transform) -> Rect {
     let corners = [
         Point::new(lo.x, lo.y),

@@ -217,9 +217,11 @@ fn kitchen() -> Document {
                         ..anchored(DrawingContent::Shape(Shape {
                             geometry: ShapeGeometry::Line { rising: true },
                             fill: None,
+                            fill_alpha: None,
                             stroke: Some(Stroke {
                                 width: 6350,
                                 color: "000000".into(),
+                                alpha: None,
                             }),
                         }))
                     }),

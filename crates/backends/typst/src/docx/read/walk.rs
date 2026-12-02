@@ -1,7 +1,7 @@
 //! The walk over a page's frames: what each tag opens and each item inks.
 
 use super::geom::{
-    EMBEDDINGS, ink_box, justified, needs_raster, rgb, shaped_rtl, tracking, transformed,
+    EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
     unshaped_advance,
 };
 use super::hints::length;
@@ -10,7 +10,7 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, NodeId,
-    NodeKind, PointHint, Rect, Shape, Sides, TextRun,
+    NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -465,6 +465,10 @@ impl Reader<'_> {
                             .stroke
                             .as_ref()
                             .map(|s| (s.thickness.to_pt(), rgb(&s.paint))),
+                        opacity: Opacity {
+                            fill: shape.fill.as_ref().map_or(1.0, opacity),
+                            stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
+                        },
                         backdrop,
                     }));
                 }

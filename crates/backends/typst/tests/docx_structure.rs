@@ -2378,6 +2378,29 @@ fn a_placed_picture_painted_under_later_text_lies_behind_it() {
 }
 
 #[test]
+fn a_see_through_shape_keeps_its_opacity() {
+    let w = render(&format!(
+        "{PAGE}#place(rect(width: 100%, height: 100pt, fill: black.transparentize(25%), \
+         stroke: red.transparentize(50%)))\n\
+         #place(dy: 120pt, rect(width: 40pt, height: 40pt, fill: black))\n\
+         Over the overlay.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let alphas: Vec<Vec<String>> = document
+        .descendants()
+        .filter(|n| n.tag_name().name() == "spPr")
+        .map(|sp| {
+            sp.descendants()
+                .filter(|n| n.tag_name().name() == "alpha")
+                .filter_map(|n| n.attribute("val").map(str::to_string))
+                .collect()
+        })
+        .collect();
+    assert_eq!(alphas, [vec!["75000", "50000"], vec![]], "{xml}");
+}
+
+#[test]
 fn a_paragraph_that_breaks_into_the_next_column_keeps_its_own_indent() {
     let w = render(
         "#set page(width: 300pt, height: 200pt, margin: 20pt, columns: 2)\n\

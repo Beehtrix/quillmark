@@ -537,6 +537,8 @@ pub struct Shape {
     pub geometry: ShapeGeometry,
     /// `RRGGBB`.
     pub fill: Option<String>,
+    /// The fill's opacity in thousandths of a percent, when it is not opaque.
+    pub fill_alpha: Option<u32>,
     pub stroke: Option<Stroke>,
 }
 
@@ -555,6 +557,8 @@ pub struct Stroke {
     pub width: Emu,
     /// `RRGGBB`.
     pub color: String,
+    /// The opacity in thousandths of a percent, when it is not opaque.
+    pub alpha: Option<u32>,
 }
 
 /// A picture's bytes.
