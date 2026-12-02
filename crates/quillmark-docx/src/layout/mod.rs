@@ -296,9 +296,26 @@ pub struct Shape {
     pub geometry: Geometry,
     pub fill: Option<Rgb>,
     pub stroke: Option<(f64, Rgb)>,
+    /// How opaque the fill and the stroke are, from 0 to 1.
+    pub opacity: Opacity,
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Opacity {
+    pub fill: f64,
+    pub stroke: f64,
+}
+
+impl Default for Opacity {
+    fn default() -> Self {
+        Opacity {
+            fill: 1.0,
+            stroke: 1.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

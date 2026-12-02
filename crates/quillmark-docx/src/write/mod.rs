@@ -835,13 +835,13 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             ext(x, flip);
             geom(x, prst);
             match &s.fill {
-                Some(c) => solid(x, c),
+                Some(c) => solid(x, c, s.fill_alpha),
                 None => x.empty("a:noFill", &[]),
             }
             match &s.stroke {
                 Some(st) => {
                     x.open("a:ln", &[("w", &st.width.max(0).to_string())]);
-                    solid(x, &st.color);
+                    solid(x, &st.color, st.alpha);
                     x.close("a:ln");
                 }
                 None => {
@@ -868,9 +868,16 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
     }
 }
 
-fn solid(x: &mut Xml, color: &str) {
+fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
     x.open("a:solidFill", &[]);
-    x.empty("a:srgbClr", &[("val", color)]);
+    match alpha {
+        Some(a) => {
+            x.open("a:srgbClr", &[("val", color)]);
+            x.empty("a:alpha", &[("val", &a.to_string())]);
+            x.close("a:srgbClr");
+        }
+        None => x.empty("a:srgbClr", &[("val", color)]),
+    }
     x.close("a:solidFill");
 }
 

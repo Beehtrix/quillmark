@@ -76,9 +76,11 @@ impl<'a> Lower<'a> {
                     Geometry::Rect => ShapeGeometry::Rect,
                 },
                 fill: shape.fill.map(hex),
+                fill_alpha: alpha(shape.opacity.fill),
                 stroke: shape.stroke.map(|(w, c)| Stroke {
                     width: emu(w),
                     color: hex(c),
+                    alpha: alpha(shape.opacity.stroke),
                 }),
             }),
             descr: None,
@@ -393,4 +395,9 @@ impl<'a> Lower<'a> {
         out.extend(inner_boxes);
         out
     }
+}
+
+/// DrawingML's opacity, in thousandths of a percent, for one below 1.
+fn alpha(opacity: f64) -> Option<u32> {
+    (opacity < 1.0).then(|| (opacity.clamp(0.0, 1.0) * 100_000.0).round() as u32)
 }
